@@ -1,4 +1,4 @@
-# N9M
+# N9M — the Streamax MDVR protocol
 
 N9M is the native protocol of Streamax MDVRs: JSON over TCP behind a fixed 12-byte binary
 header. The name is the device's own — it is what the DVR's own menu calls it, and what

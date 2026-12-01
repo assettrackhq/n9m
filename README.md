@@ -1,16 +1,21 @@
-# n9m
+# n9m — the Streamax MDVR protocol in Go
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/assettrackhq/n9m.svg)](https://pkg.go.dev/github.com/assettrackhq/n9m)
 [![CI](https://github.com/assettrackhq/n9m/actions/workflows/ci.yml/badge.svg)](https://github.com/assettrackhq/n9m/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
-N9M, the Streamax MDVR protocol, in Go, with no dependencies.
+N9M is what a Streamax mobile DVR speaks to its platform: JSON over TCP behind a fixed
+12-byte binary header. The name is the device's own — the recorder's menu calls it N9M and
+Wialon lists it under that name, flespi labels the same protocol `streamax`, and Traccar
+forks carry an `N9m` decoder. Streamax publishes nothing: the download page offers an
+ActiveX installer, and the Ceiba OpenAPI is the platform's HTTP API, not the wire.
 
-The vendor documents none of it: N9M is JSON over TCP behind a fixed 12-byte header, and
-what a server has to do with it was worked out from captures. [docs/PROTOCOL.md](docs/PROTOCOL.md)
-is the write-up — framing, the message catalogue, the two envelope anomalies, and the
-firmware habits that decide a server's design. The library is that document in code:
-framing, messages, commands, and the Annex-B splitter the media channel needs.
+This library is that protocol in Go, with no dependencies: framing, the envelope and its
+two anomalies, the message catalogue, counting events, telemetry, channel configuration,
+byte-exact acknowledgements and commands, and the Annex-B splitter the media channel
+needs. No sockets and no transcoding — the connection, the device registry and the storage
+stay the application's. [docs/PROTOCOL.md](docs/PROTOCOL.md) is the write-up it was built
+from: framing, the catalogue, and the firmware habits that decide a server's design.
 
 <p align="center">
   <picture>
@@ -66,6 +71,27 @@ The whole example, acknowledgements and all, is in [example_test.go](example_tes
   </picture>
 </p>
 
+## Two servers on one recorder
+
+A Streamax recorder is configured with two platform servers, and **positions do not come
+over N9M.** The N9M slot carries counting, video and hardware telemetry; the continuous
+GPS and ignition arrive on the second slot as JT/T 808, which is
+[assettrackhq/jt808](https://github.com/assettrackhq/jt808). A vehicle therefore has two
+identities — a `DSNO` here, an 808 device id there — and joining them is the platform's
+job. The JT/T 808 bus-dispatch extension some Streamax devices speak is an 808 dialect and
+belongs in that repository too, not here.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/channels-dark.svg">
+    <img alt="A recorder is configured with two servers: N9M carries counting, video and hardware telemetry, while JT/T 808 on the second slot carries the continuous GPS and ignition, so a vehicle has two identities a platform has to join" src="docs/img/channels-light.svg">
+  </picture>
+</p>
+
+`CONNECT` carries a serial number and nothing else, so there is no authentication to
+implement. Treat a `DSNO` as an identifier, never as proof, and keep the access control
+above this library.
+
 ## Layout
 
 ```
@@ -80,14 +106,12 @@ The whole example, acknowledgements and all, is in [example_test.go](example_tes
 └── .github/          CI, the issue templates, contributing and security
 ```
 
-
 ## Packages
 
 | Package | What is in it |
 |---|---|
 | `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, telemetry, channel configuration, stream names, and byte-exact acknowledgements and commands. No sockets. |
 | `n9m/annexb` | The media channel's payload: splitting raw H.264 into NAL units across read boundaries, reading their types, and synthesizing the presentation clock the protocol does not send. |
-
 
 <p align="center">
   <picture>
@@ -111,31 +135,6 @@ go run ./cmd/fake-mdvr -server 127.0.0.1:21083 -counting 5s -resend -reconnect 1
 The video it sends is structurally real and not decodable: real start codes, parameter
 sets, one keyframe, then pictures, with filler for bodies. It exercises a server's
 splitting and timing, not a decoder.
-
-## What it does not do
-
-No sockets and no session management: this is a protocol library, and the connection, the
-device registry and the storage are the application's. No transcoding and no muxing —
-`n9m/annexb` hands over NAL units, and what becomes of them is a decision above it.
-
-It also does not speak JT/T 808, and that matters here more than it sounds: **positions do
-not come over N9M.** A DVR has two server slots, and the continuous GPS and ignition
-arrive on the 808 one, which is [assettrackhq/jt808](https://github.com/assettrackhq/jt808).
-What N9M carries is counting, video and hardware telemetry. The JT/T 808 bus-dispatch
-extension some Streamax devices speak is an 808 dialect and belongs in that repository
-too, not here.
-
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/img/channels-dark.svg">
-    <img alt="A recorder is configured with two servers: N9M carries counting, video and hardware telemetry, while JT/T 808 on the second slot carries the continuous GPS and ignition, so a vehicle has two identities a platform has to join" src="docs/img/channels-light.svg">
-  </picture>
-</p>
-
-There is no authentication to implement: `CONNECT` carries a serial number and nothing
-else. Treat a `DSNO` as an identifier, never as proof, and put the access control above
-this library.
 
 ## Confirmed and unconfirmed
 
