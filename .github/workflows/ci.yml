@@ -9,10 +9,13 @@ jobs:
   library:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # There is no go.sum to key a cache on, and the default lookup only
+          # warns when it cannot find one.
+          cache: false
       # The claim on the front page of the README, checked rather than trusted:
       # a dependency cannot arrive without a go.sum next to the library.
       - name: no dependencies
@@ -26,10 +29,13 @@ jobs:
   fuzz:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          # There is no go.sum to key a cache on, and the default lookup only
+          # warns when it cannot find one.
+          cache: false
       # The decoder reads bytes from anything that can open a socket, so the exposed
       # surfaces get a short run on every change as well as the seed corpus above.
       - name: frame header
