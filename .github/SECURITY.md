@@ -13,7 +13,7 @@ surfaces and the following are vulnerabilities rather than bugs:
 - a read that escapes the frame it came with, or hands back another connection's bytes
 
 What is not a vulnerability here: a `DSNO` being accepted as an identity. The protocol has
-no way to prove one, this is documented in README.md and PROTOCOL.md, and the access
+no way to prove one, this is documented in README.md and docs/PROTOCOL.md, and the access
 control belongs in the application above the library.
 
 The simulator under `cmd/` is a development tool, and is out of scope.

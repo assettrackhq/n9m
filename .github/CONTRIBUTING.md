@@ -9,13 +9,13 @@ bytes.
 - **A frame the library gets wrong.** The whole frame as hex, or the JSON if the framing
   was fine, plus the device model and firmware and what you expected. One frame is enough
   to write a test from.
-- **A capture that settles something unconfirmed.** PROTOCOL.md ends with the list:
+- **A capture that settles something unconfirmed.** docs/PROTOCOL.md ends with the list:
   ignition, continuous GPS over N9M, how `CHANNEL` is encoded for playback, the scale of
   `TEMP` and `VOLTAGE`, the `FAULT.TYPE` and `ERRORCODE` tables, whether live view has a
   real stop command. Any of those closes with one capture from someone who has a device.
 - **A message that is not in the catalogue.** Same thing: the JSON, and what the device
   was doing at the time.
-- **Firmware that behaves differently.** The habits in PROTOCOL.md section on firmware
+- **Firmware that behaves differently.** The habits in docs/PROTOCOL.md section on firmware
   behaviour are what one fleet did. If yours differs, that is worth knowing, and
   `cmd/fake-mdvr` is where it goes so it can be tested against.
 
@@ -26,7 +26,7 @@ A request with no bytes in it is hard to act on, and will wait.
 - **The library has no dependencies and never will.** `go.sum` must not appear; CI fails
   if it does. The standard library's `encoding/json` covers this protocol.
 - **Confirmed and unconfirmed stay marked.** If a change relies on a guess, say so in the
-  doc comment and in PROTOCOL.md. Smoothing over the difference is the one thing that
+  doc comment and in docs/PROTOCOL.md. Smoothing over the difference is the one thing that
   would make this repository worse than no repository.
 - **The decoder does not crash.** It reads bytes from whatever can open a socket. A fix
   that touches the framing, the envelope or the splitter should run the fuzz targets.

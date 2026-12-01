@@ -23,6 +23,13 @@ next to the other 808 dialects, in [assettrackhq/jt808](https://github.com/asset
 
 ## Two channels on one device
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/channels-dark.svg">
+    <img alt="Two servers on one recorder: N9M carries counting, video and hardware telemetry, JT/T 808 carries the continuous GPS and ignition, and the media channel is a third port the device dials itself" src="img/channels-light.svg">
+  </picture>
+</p>
+
 A DVR is configured with two independent servers, and they are two different protocols on
 two ports:
 
@@ -43,6 +50,13 @@ channel. A vehicle is therefore identified by two different keys — `DSNO` here
 terminal number there — and a platform has to join them.
 
 ## Framing
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/frame-dark.svg">
+    <img alt="The frame: a constant 0x08, five reserved bytes, the payload length as a big-endian uint16, the 0x52 marker, three reserved bytes, then JSON of exactly that length" src="img/frame-light.svg">
+  </picture>
+</p>
 
 A fixed 12-byte header, then JSON of exactly the declared length.
 
@@ -94,6 +108,13 @@ Two anomalies break the obvious request-and-answer model:
    root of the JSON. It is a separate branch of a decoder, not a variant of the envelope.
 
 ## Session lifecycle
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/session-dark.svg">
+    <img alt="The session: CONNECT answered with ERRORCODE 0, the configuration asked for with question marks and answered in PARAMETER, keepalives, telemetry with only a TASKID, and a counting event when a door opens" src="img/session-light.svg">
+  </picture>
+</p>
 
 ```
 device → server   CERTIFICATE / CONNECT      {"PARAMETER":{"DSNO":"00E4006A50"}}
@@ -246,6 +267,13 @@ list, then ask for a segment it named.
 
 ## The media channel
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="img/media-dark.svg">
+    <img alt="The media connection: the device dials the port, the first frame is a JSON handshake behind the same 12-byte header, everything after it is raw H.264, and the presentation clock is synthesized from a picture count and the frame rate" src="img/media-light.svg">
+  </picture>
+</p>
+
 A separate TCP connection that **the device opens**, to the address from `IPANDPORT`.
 
 1. The first frame is the 12-byte header and JSON: `CERTIFICATE / CREATESTREAM` carrying
@@ -303,4 +331,4 @@ exists; the behaviour of `PBST`, `VIDEOTYPE`, `PT`, `CALENDARTYPE` and `FILETYPE
 the values above.
 
 Those close with hardware, or with one more capture from someone who has it. If you have
-either, CONTRIBUTING.md says what to send.
+either, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) says what to send.

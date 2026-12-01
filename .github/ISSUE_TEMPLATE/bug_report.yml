@@ -6,7 +6,8 @@ body:
     attributes:
       value: |
         The bytes are the bug report; everything else is context. If the frame crashes a
-        server, report it privately instead: see SECURITY.md.
+        server, report it privately instead: see the
+        [security policy](https://github.com/assettrackhq/n9m/security/policy).
   - type: textarea
     id: frame
     attributes:

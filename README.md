@@ -7,10 +7,17 @@
 N9M, the Streamax MDVR protocol, in Go, with no dependencies.
 
 The vendor documents none of it: N9M is JSON over TCP behind a fixed 12-byte header, and
-what a server has to do with it was worked out from captures. [PROTOCOL.md](PROTOCOL.md)
+what a server has to do with it was worked out from captures. [docs/PROTOCOL.md](docs/PROTOCOL.md)
 is the write-up — framing, the message catalogue, the two envelope anomalies, and the
 firmware habits that decide a server's design. The library is that document in code:
 framing, messages, commands, and the Annex-B splitter the media channel needs.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/frame-dark.svg">
+    <img alt="The N9M frame: a constant 0x08, five reserved bytes, the payload length as a big-endian uint16, the 0x52 marker, three reserved bytes, then JSON of exactly that length" src="docs/img/frame-light.svg">
+  </picture>
+</p>
 
 ```bash
 go get github.com/assettrackhq/n9m
@@ -52,6 +59,28 @@ for {
 
 The whole example, acknowledgements and all, is in [example_test.go](example_test.go).
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/session-dark.svg">
+    <img alt="An N9M session: CONNECT answered with ERRORCODE 0, the server asking for the channel configuration with question marks, keepalives, telemetry carrying only a TASKID, and a counting event when a door opens" src="docs/img/session-light.svg">
+  </picture>
+</p>
+
+## Layout
+
+```
+.
+├── *.go              package n9m — framing, the envelope, messages, commands
+├── annexb/           the media channel's payload: H.264 NAL units
+├── cmd/fake-mdvr/    a DVR that does not exist, for testing a server
+├── testdata/         golden samples, the shapes from the captures
+├── docs/
+│   ├── PROTOCOL.md   the write-up: framing, the catalogue, the firmware habits
+│   └── img/          the diagrams in this README
+└── .github/          CI, the issue templates, contributing and security
+```
+
+
 ## Packages
 
 | Package | What is in it |
@@ -59,11 +88,19 @@ The whole example, acknowledgements and all, is in [example_test.go](example_tes
 | `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, telemetry, channel configuration, stream names, and byte-exact acknowledgements and commands. No sockets. |
 | `n9m/annexb` | The media channel's payload: splitting raw H.264 into NAL units across read boundaries, reading their types, and synthesizing the presentation clock the protocol does not send. |
 
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/media-dark.svg">
+    <img alt="The media channel: the device dials the port itself, the first frame carries a JSON handshake behind the same 12-byte header, everything after it is raw H.264 with no headers, and the presentation clock has to be synthesized from a picture count and the frame rate" src="docs/img/media-light.svg">
+  </picture>
+</p>
+
 ## Commands
 
 | Command | What it is for |
 |---|---|
-| `cmd/fake-mdvr` | A DVR that does not exist. It connects, keeps alive, reports telemetry, sends counting events, and opens media connections when asked for video — and every firmware habit from PROTOCOL.md is a flag, so a server can be held against TASK FULL, a burned task slot, resent events, one keyframe per session and playback faster than real time, on purpose. |
+| `cmd/fake-mdvr` | A DVR that does not exist. It connects, keeps alive, reports telemetry, sends counting events, and opens media connections when asked for video — and every firmware habit from docs/PROTOCOL.md is a flag, so a server can be held against TASK FULL, a burned task slot, resent events, one keyframe per session and playback faster than real time, on purpose. |
 
 ```bash
 go run ./cmd/fake-mdvr -server 127.0.0.1:21083 -counting 5s
@@ -88,6 +125,14 @@ What N9M carries is counting, video and hardware telemetry. The JT/T 808 bus-dis
 extension some Streamax devices speak is an 808 dialect and belongs in that repository
 too, not here.
 
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/channels-dark.svg">
+    <img alt="A recorder is configured with two servers: N9M carries counting, video and hardware telemetry, while JT/T 808 on the second slot carries the continuous GPS and ignition, so a vehicle has two identities a platform has to join" src="docs/img/channels-light.svg">
+  </picture>
+</p>
+
 There is no authentication to implement: `CONNECT` carries a serial number and nothing
 else. Treat a `DSNO` as an identifier, never as proof, and put the access control above
 this library.
@@ -96,7 +141,7 @@ this library.
 
 This was written from someone else's captures, not from hardware we own, and the
 difference is marked rather than smoothed over. Doc comments say when a field or a value
-is unconfirmed, and PROTOCOL.md ends with the full list of both. A capture that settles
+is unconfirmed, and docs/PROTOCOL.md ends with the full list of both. A capture that settles
 one of them is the most useful thing anyone can send.
 
 ## Ownership of bytes

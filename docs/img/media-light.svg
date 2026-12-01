@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 476" width="1120" height="476" role="img" aria-labelledby="media-light-title">
+<title id="media-light-title">The media channel</title>
+<desc>A framed JSON handshake is followed by raw H.264, split into NAL units and assigned synthesised presentation times, with keyframe and task-slot limits.</desc>
+<defs>
+<marker id="media-light-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="#0969da" stroke-width="1.5"/></marker>
+</defs>
+<rect x="0" y="0" width="1120" height="476" fill="#ffffff"/>
+<text x="32" y="34" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" text-anchor="start">The media connection changes framing after its first frame</text>
+<text x="32" y="78" fill="#59636e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="start">01</text>
+<rect x="32" y="94" width="192" height="218" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+<line x1="228" y1="200" x2="244" y2="200" stroke="#0969da" stroke-width="1.5" marker-end="url(#media-light-arrow)"/>
+<text x="248" y="78" fill="#59636e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="start">02</text>
+<rect x="248" y="94" width="192" height="218" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+<line x1="444" y1="200" x2="460" y2="200" stroke="#0969da" stroke-width="1.5" marker-end="url(#media-light-arrow)"/>
+<text x="464" y="78" fill="#59636e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="start">03</text>
+<line x1="660" y1="200" x2="676" y2="200" stroke="#0969da" stroke-width="1.5" marker-end="url(#media-light-arrow)"/>
+<text x="680" y="78" fill="#59636e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="start">04</text>
+<rect x="680" y="94" width="192" height="218" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+<line x1="876" y1="200" x2="892" y2="200" stroke="#0969da" stroke-width="1.5" marker-end="url(#media-light-arrow)"/>
+<text x="896" y="78" fill="#59636e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="start">05</text>
+<rect x="896" y="94" width="192" height="218" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+<text x="48" y="123" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" text-anchor="start">Device dials</text>
+<text x="48" y="157" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">The media port</text>
+<text x="48" y="182" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">at the address</text>
+<text x="48" y="207" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">from the command</text>
+<text x="264" y="123" fill="#0969da" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" text-anchor="start">FIRST frame</text>
+<rect x="264" y="145" width="160" height="52" rx="4" fill="#ddf4ff" stroke="#0969da" stroke-width="1"/>
+<line x1="320" y1="145" x2="320" y2="197" stroke="#0969da" stroke-width="1.5"/>
+<text x="292" y="166" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="middle">12 B</text>
+<text x="292" y="184" fill="#59636e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" text-anchor="middle">header</text>
+<text x="372" y="176" fill="#0969da" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" text-anchor="middle">JSON</text>
+<text x="264" y="225" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">Same 12-byte</text>
+<text x="264" y="249" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">header + JSON</text>
+<text x="264" y="273" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">handshake</text>
+<text x="480" y="123" fill="#0969da" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" text-anchor="start">Then raw H.264</text>
+<text x="480" y="163" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" text-anchor="start">00 00 00 01 67 …</text>
+<text x="480" y="187" fill="#1f2328" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" text-anchor="start">00 00 00 01 65 …</text>
+<text x="480" y="225" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">Everything after</text>
+<text x="480" y="249" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">the first frame</text>
+<text x="480" y="273" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">No headers at all</text>
+<text x="696" y="123" fill="#0969da" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" text-anchor="start">n9m/annexb</text>
+<text x="696" y="157" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">Splits NAL units</text>
+<text x="696" y="182" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">on start codes</text>
+<text x="696" y="207" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">across read</text>
+<text x="696" y="232" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">boundaries</text>
+<text x="912" y="123" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="17" text-anchor="start">Presentation time</text>
+<text x="912" y="157" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">No timestamps</text>
+<text x="912" y="180" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">Synthesise from</text>
+<text x="912" y="203" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">picture count and</text>
+<text x="912" y="226" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">frame rate FR</text>
+<text x="912" y="249" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">from the channel</text>
+<text x="912" y="272" fill="#1f2328" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">configuration</text>
+<rect x="32" y="338" width="1056" height="118" rx="4" fill="#fff1e5" stroke="#bc4c00" stroke-width="1"/>
+<text x="48" y="367" fill="#bc4c00" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">One keyframe per media session, live and playback alike</text>
+<text x="48" y="390" fill="#bc4c00" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">There is nothing to cut a second HLS segment on</text>
+<text x="48" y="421" fill="#bc4c00" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">One media task slot per device: a stream left open answers ERRORCODE:26 TASK FULL</text>
+<text x="48" y="444" fill="#bc4c00" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-size="15" text-anchor="start">to every later video request until the DVR reboots</text>
+</svg>

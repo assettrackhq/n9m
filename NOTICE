@@ -4,7 +4,7 @@ Copyright 2026 Asset Track
 This product includes software developed at Asset Track
 (https://github.com/assettrackhq).
 
-The protocol described in PROTOCOL.md and implemented here was documented from two open
+The protocol described in docs/PROTOCOL.md and implemented here was documented from two open
 sources, neither of which is distributed with this library:
 
   - itguinlab-maker/traccar-personalizado (Apache-2.0), whose N9M decoder, encoder and

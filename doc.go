@@ -17,7 +17,7 @@
 // # What is confirmed
 //
 // This library is written from captured traffic, not from a vendor specification —
-// Streamax publishes none. PROTOCOL.md says which fields were seen on real devices
+// Streamax publishes none. docs/PROTOCOL.md says which fields were seen on real devices
 // and which are guesses carried over from third-party documentation. Everything
 // marked unconfirmed there is unconfirmed here too, and the doc comment on each such
 // identifier says so.
