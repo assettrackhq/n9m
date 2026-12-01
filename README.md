@@ -1,0 +1,135 @@
+# n9m
+
+[![Go Reference](https://pkg.go.dev/badge/github.com/assettrackhq/n9m.svg)](https://pkg.go.dev/github.com/assettrackhq/n9m)
+[![CI](https://github.com/assettrackhq/n9m/actions/workflows/ci.yml/badge.svg)](https://github.com/assettrackhq/n9m/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+
+N9M, the Streamax MDVR protocol, in Go, with no dependencies.
+
+The vendor documents none of it: N9M is JSON over TCP behind a fixed 12-byte header, and
+what a server has to do with it was worked out from captures. [PROTOCOL.md](PROTOCOL.md)
+is the write-up — framing, the message catalogue, the two envelope anomalies, and the
+firmware habits that decide a server's design. The library is that document in code:
+framing, messages, commands, and the Annex-B splitter the media channel needs.
+
+```bash
+go get github.com/assettrackhq/n9m
+```
+
+```go
+frames := n9m.NewFrameReader(conn)
+for {
+	payload, err := frames.Next()
+	if err != nil {
+		return err
+	}
+	m, err := n9m.Parse(payload)
+	if errors.Is(err, n9m.ErrNotJSON) {
+		continue // the control channel carries binary pings too
+	} else if err != nil {
+		return err
+	}
+
+	switch m.Kind() {
+	case n9m.KindConnect:
+		send(conn, n9m.AckConnect(m.Session))
+	case n9m.KindKeepalive:
+		send(conn, n9m.AckKeepalive(m.Session))
+	case n9m.KindCounting:
+		event, err := m.Counting(deviceZone)
+		if err != nil {
+			return err
+		}
+		send(conn, n9m.AckCounting(m.Session, event.CmdNo))
+		// The device sends delivered events again after a reconnect.
+		if !seen[event.Fingerprint()] {
+			seen[event.Fingerprint()] = true
+			log.Printf("%d on, %d off at the %s door", event.On, event.Off, event.Door())
+		}
+	}
+}
+```
+
+The whole example, acknowledgements and all, is in [example_test.go](example_test.go).
+
+## Packages
+
+| Package | What is in it |
+|---|---|
+| `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, telemetry, channel configuration, stream names, and byte-exact acknowledgements and commands. No sockets. |
+| `n9m/annexb` | The media channel's payload: splitting raw H.264 into NAL units across read boundaries, reading their types, and synthesizing the presentation clock the protocol does not send. |
+
+## Commands
+
+| Command | What it is for |
+|---|---|
+| `cmd/fake-mdvr` | A DVR that does not exist. It connects, keeps alive, reports telemetry, sends counting events, and opens media connections when asked for video — and every firmware habit from PROTOCOL.md is a flag, so a server can be held against TASK FULL, a burned task slot, resent events, one keyframe per session and playback faster than real time, on purpose. |
+
+```bash
+go run ./cmd/fake-mdvr -server 127.0.0.1:21083 -counting 5s
+go run ./cmd/fake-mdvr -server 127.0.0.1:21083 -task-full
+go run ./cmd/fake-mdvr -server 127.0.0.1:21083 -counting 5s -resend -reconnect 10s
+```
+
+The video it sends is structurally real and not decodable: real start codes, parameter
+sets, one keyframe, then pictures, with filler for bodies. It exercises a server's
+splitting and timing, not a decoder.
+
+## What it does not do
+
+No sockets and no session management: this is a protocol library, and the connection, the
+device registry and the storage are the application's. No transcoding and no muxing —
+`n9m/annexb` hands over NAL units, and what becomes of them is a decision above it.
+
+It also does not speak JT/T 808, and that matters here more than it sounds: **positions do
+not come over N9M.** A DVR has two server slots, and the continuous GPS and ignition
+arrive on the 808 one, which is [assettrackhq/jt808](https://github.com/assettrackhq/jt808).
+What N9M carries is counting, video and hardware telemetry. The JT/T 808 bus-dispatch
+extension some Streamax devices speak is an 808 dialect and belongs in that repository
+too, not here.
+
+There is no authentication to implement: `CONNECT` carries a serial number and nothing
+else. Treat a `DSNO` as an identifier, never as proof, and put the access control above
+this library.
+
+## Confirmed and unconfirmed
+
+This was written from someone else's captures, not from hardware we own, and the
+difference is marked rather than smoothed over. Doc comments say when a field or a value
+is unconfirmed, and PROTOCOL.md ends with the full list of both. A capture that settles
+one of them is the most useful thing anyone can send.
+
+## Ownership of bytes
+
+`FrameReader.Next` returns a slice of its own buffer, valid until the next call. Copy what
+you keep. Everything a `Message` hands back is either a copy or a decoded value, so a
+decoded event outlives the read it came from. `annexb.Splitter.Next` is the same rule as
+the frame reader: the unit is valid until the next call.
+
+## Correctness
+
+Golden samples under `testdata/` are the shapes from the captures, replayed through the
+framing and the decoders, with a test that fails if a sample is added without being
+classified. The acknowledgements and commands are compared against the exact strings the
+devices were observed to accept, field order included, and a session id that tries to
+escape its JSON is a test of its own.
+
+Three fuzz targets cover the exposed surfaces — the frame header, the envelope and every
+decoder behind it, and the splitter — because the media port accepts whatever arrives.
+
+`cmd/fake-mdvr` is tested too, against an in-process server: it has to connect, report, be
+acknowledged, open a media connection with parameter sets and a keyframe, and refuse a
+second video request while the first one holds the task slot.
+
+There is no conformance module here, unlike jt808. There is no second Go implementation of
+N9M to check against, so the samples and the simulator are what there is until a device or
+another capture turns up.
+
+```bash
+go test ./...
+go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s .
+```
+
+## Licence
+
+Apache-2.0.

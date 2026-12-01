@@ -1,0 +1,17 @@
+n9m
+Copyright 2026 Asset Track
+
+This product includes software developed at Asset Track
+(https://github.com/assettrackhq).
+
+The protocol described in PROTOCOL.md and implemented here was documented from two open
+sources, neither of which is distributed with this library:
+
+  - itguinlab-maker/traccar-personalizado (Apache-2.0), whose N9M decoder, encoder and
+    media channel carry the author's notes on what was confirmed against a real device.
+    This library was written from that described behaviour rather than translated from
+    the code.
+  - lishewen/Streamax.Protocol (MIT), for the JT/T 808 bus extension, which is not part
+    of this library.
+
+This library has no dependencies.

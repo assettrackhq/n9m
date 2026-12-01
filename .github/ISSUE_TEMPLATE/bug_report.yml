@@ -1,0 +1,46 @@
+name: Bug report
+description: The library decodes, builds or classifies something wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The bytes are the bug report; everything else is context. If the frame crashes a
+        server, report it privately instead: see SECURITY.md.
+  - type: textarea
+    id: frame
+    attributes:
+      label: The message
+      description: >
+        The whole frame as hex if the framing is involved, including the 12-byte header.
+        The JSON on its own is enough if the frame parsed and the contents are the
+        problem. Leave it exactly as it arrived.
+      placeholder: 08 00 00 00 00 00 00 4e 52 00 00 00 7b 22 4d 4f 44 ...
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device model and firmware
+      placeholder: Streamax MDVR, firmware ...
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Which channel it came from
+      options:
+        - Control channel, device to server
+        - Control channel, server to device
+        - Media channel
+        - Not sure
+  - type: input
+    id: version
+    attributes:
+      label: Library version or commit
+      placeholder: v0.1.0
