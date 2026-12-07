@@ -174,6 +174,16 @@ go test ./...
 go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s .
 ```
 
+## Getting the video into your own software
+
+This package reads the Streamax N9M protocol; it is a library, not a server you can point
+cameras at. The shortest working route today is the recorder's JT/T 808 server slot:
+terminate it yourself with [jt808](https://github.com/assettrackhq/jt808), or send it to a
+hosted gateway such as FleetSight (built on jt808, in early access, $3 a camera a month)
+and read events, clips and vehicles over an HTTP API with alert webhooks.
+Both routes, with the endpoints and webhook events, are laid out at
+https://fleetsight.app/developers/.
+
 ## Licence
 
 Apache-2.0.
