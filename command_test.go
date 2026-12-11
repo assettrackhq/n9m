@@ -2,6 +2,7 @@ package n9m_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/assettrackhq/n9m"
@@ -153,6 +154,34 @@ func TestParseCreateStream(t *testing.T) {
 	}
 	if name != "1_00E4006A50_1_ab12cd" {
 		t.Errorf("stream name %q", name)
+	}
+}
+
+func TestParseCreateStreamBounds(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		stream string
+		ok     bool
+	}{
+		{"real name", "1_00E4006A50_1_ab12cd", true},
+		{"longest", strings.Repeat("a", n9m.MaxStreamNameLen), true},
+		{"too long", strings.Repeat("a", n9m.MaxStreamNameLen+1), false},
+		{"megabyte", strings.Repeat("a", 1<<20), false},
+		{"space", "1_00E4 006A50_1_ab12cd", false},
+		{"newline", "1_x\\n_1_y", false},
+		{"NUL", "1_x\\u0000_1_y", false},
+		{"non-ASCII", "1_\\u00e9_1_y", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := n9m.Parse([]byte(`{"MODULE":"CERTIFICATE","OPERATION":"CREATESTREAM","PARAMETER":{"STREAMNAME":"` + tt.stream + `"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			name, err := n9m.ParseCreateStream(m)
+			if (err == nil) != tt.ok {
+				t.Errorf("ParseCreateStream = %q, %v; want ok %v", name, err, tt.ok)
+			}
+		})
 	}
 }
 

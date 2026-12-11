@@ -92,6 +92,19 @@ belongs in that repository too, not here.
 implement. Treat a `DSNO` as an identifier, never as proof, and keep the access control
 above this library.
 
+The library parses bytes; it does not own the socket, so these belong to the code that does:
+
+- Set a read deadline on every connection and move it forward as frames arrive. A peer
+  that connects and says nothing otherwise holds a goroutine and a file descriptor
+  for ever.
+- `recover()` per connection, so a bug in one handler does not take the process down
+  with every other recorder on it.
+- Refuse an unknown `DSNO` before doing any work for the connection: check it against
+  your allow-list straight after `CONNECT`, before allocating per-device state. `DSNO()`
+  only guarantees the shape (at most `MaxDSNOLen` characters of visible ASCII), and
+  `ParseCreateStream` the same for stream names (`MaxStreamNameLen`), so neither can carry
+  a control character into a log line, and both still have to be looked up.
+
 ## Layout
 
 ```

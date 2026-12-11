@@ -239,8 +239,31 @@ func (m *Message) Result() (*Result, error) {
 	return r, nil
 }
 
+// The longest DSNO and the longest stream name a message may carry. Serials seen in
+// captures are ten characters; the bounds leave room for other models and no more, so a
+// connection cannot make a server key a map or write a log line with a megabyte.
+const (
+	MaxDSNOLen       = 32
+	MaxStreamNameLen = 64
+)
+
+// printable reports whether s is 1..limit bytes of visible ASCII: no space, no control
+// character, nothing outside 0x21..0x7e.
+func printable(s string, limit int) bool {
+	if s == "" || len(s) > limit {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
 // DSNO returns the serial number a CONNECT identifies itself with. It is not an IMEI
-// and the device never proves it owns it.
+// and the device never proves it owns it. A serial longer than MaxDSNOLen, or with
+// anything but visible ASCII in it, is an error.
 func (m *Message) DSNO() (string, error) {
 	var p struct {
 		DSNO string `json:"DSNO"`
@@ -250,6 +273,9 @@ func (m *Message) DSNO() (string, error) {
 	}
 	if p.DSNO == "" {
 		return "", errors.New("n9m: PARAMETER has no DSNO")
+	}
+	if !printable(p.DSNO, MaxDSNOLen) {
+		return "", fmt.Errorf("n9m: DSNO is not 1..%d characters of visible ASCII (%d bytes)", MaxDSNOLen, len(p.DSNO))
 	}
 	return p.DSNO, nil
 }
