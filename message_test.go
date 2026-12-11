@@ -2,6 +2,7 @@ package n9m_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +101,80 @@ func TestDSNOMissing(t *testing.T) {
 	}
 	if _, err := m.DSNO(); err == nil {
 		t.Error("a CONNECT without a serial was accepted")
+	}
+}
+
+func TestDSNOBounds(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		dsno string
+		ok   bool
+	}{
+		{"real serial", "00E4006A50", true},
+		{"longest", strings.Repeat("A", n9m.MaxDSNOLen), true},
+		{"too long", strings.Repeat("A", n9m.MaxDSNOLen+1), false},
+		{"megabyte", strings.Repeat("A", 1<<20), false},
+		{"space", "00E4 006A50", false},
+		{"newline", "00E4006A50\\n", false},
+		{"NUL", "00E4\\u0000006A50", false},
+		{"tab", "\\t00E4006A50", false},
+		{"DEL", "00E4\\u007f006A50", false},
+		{"non-ASCII", "00E4\\u00e9006A50", false},
+		{"escape", "\\u001b[2J", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := n9m.Parse([]byte(`{"MODULE":"CERTIFICATE","OPERATION":"CONNECT","PARAMETER":{"DSNO":"` + tt.dsno + `"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := m.DSNO()
+			if (err == nil) != tt.ok {
+				t.Errorf("DSNO() = %q, %v; want ok %v", got, err, tt.ok)
+			}
+		})
+	}
+}
+
+func TestTelemetryTimeBounds(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		time string
+		ok   bool
+	}{
+		{"now", "1757669400", true},
+		{"first second of 2000", "946684800", true},
+		{"last second of 2100", "4133980799", true},
+		{"zero", "0", false},
+		{"negative", "-1", false},
+		{"before 2000", "946684799", false},
+		{"after 2100", "4133980800", false},
+		{"max int64", "9223372036854775807", false},
+		{"min int64", "-9223372036854775808", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := n9m.Parse([]byte(`{"TASKID":"5","TIME":` + tt.time + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := m.Telemetry()
+			if (err == nil) != tt.ok {
+				t.Errorf("TIME %s: %v, %v; want ok %v", tt.time, got, err, tt.ok)
+			}
+		})
+	}
+}
+
+func TestTelemetryWithoutTime(t *testing.T) {
+	m, err := n9m.Parse([]byte(`{"TASKID":"5","GPS":{"PLANNET":3}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm, err := m.Telemetry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tm.Time.IsZero() {
+		t.Errorf("time %s for a report with none", tm.Time)
 	}
 }
 

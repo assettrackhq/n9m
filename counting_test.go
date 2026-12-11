@@ -91,7 +91,7 @@ func TestCountingFingerprint(t *testing.T) {
 }
 
 func TestCountingBadCoordinate(t *testing.T) {
-	m, err := n9m.Parse([]byte(`{"MODULE":"DEVEMM","OPERATION":"UPPSTATISTICS","PARAMETER":{"UPP":1,"P":{"W":"north","J":"0","T":"20260912093000"}}}`))
+	m, err := n9m.Parse([]byte(`{"MODULE":"DEVEMM","OPERATION":"UPPSTATISTICS","PARAMETER":{"CMDNO":1,"UPP":1,"P":{"W":"north","J":"0","T":"20260912093000"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,4 +120,94 @@ func countingEvent(t *testing.T, doorID, on, off int, lat, lon string) *n9m.Coun
 		t.Fatal(err)
 	}
 	return e
+}
+
+func countingPayload(t *testing.T, parameter string) (*n9m.CountingEvent, error) {
+	t.Helper()
+	m, err := n9m.Parse([]byte(`{"MODULE":"DEVEMM","OPERATION":"UPPSTATISTICS","PARAMETER":` + parameter + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.Counting(time.UTC)
+}
+
+func TestCountingRejectsBadPosition(t *testing.T) {
+	for _, tt := range []struct{ name, lat, lon string }{
+		{"NaN latitude", "NaN", "0"},
+		{"NaN longitude", "0", "nan"},
+		{"infinite latitude", "+Inf", "0"},
+		{"infinite longitude", "0", "-Infinity"},
+		{"overflowing latitude", "1e999", "0"},
+		{"latitude past the pole", "90.0001", "0"},
+		{"latitude past the south pole", "-91", "0"},
+		{"longitude past the antimeridian", "0", "180.5"},
+		{"longitude far past it", "0", "-360"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := fmt.Sprintf(`{"CMDNO":1,"UPP":1,"DOWNP":0,"P":{"W":%q,"J":%q,"T":"20260912093000"}}`, tt.lat, tt.lon)
+			if _, err := countingPayload(t, p); err == nil {
+				t.Errorf("position %s, %s was accepted", tt.lat, tt.lon)
+			}
+		})
+	}
+}
+
+func TestCountingAcceptsPositionLimits(t *testing.T) {
+	for _, c := range [][2]string{{"90", "180"}, {"-90", "-180"}, {"0", "0"}} {
+		countingEvent(t, 1, 1, 0, c[0], c[1])
+	}
+}
+
+func TestCountingRejectsBadCounters(t *testing.T) {
+	const pos = `"P":{"W":"1","J":"1","T":"20260912093000"}`
+	for _, tt := range []struct{ name, parameter string }{
+		{"negative boardings", `{"CMDNO":1,"UPP":-1,"DOWNP":0,` + pos + `}`},
+		{"negative alightings", `{"CMDNO":1,"UPP":0,"DOWNP":-5,` + pos + `}`},
+		{"negative door", `{"CMDNO":1,"UPP":1,"DOWNP":0,"DOORID":-1,` + pos + `}`},
+		{"negative event number", `{"CMDNO":-3,"UPP":1,"DOWNP":0,` + pos + `}`},
+		{"no event number", `{"UPP":1,"DOWNP":0,` + pos + `}`},
+		{"no counters", `{"CMDNO":1,` + pos + `}`},
+		{"non-integer counter", `{"CMDNO":1,"UPP":1.5,"DOWNP":0,` + pos + `}`},
+		{"counter past int64", `{"CMDNO":1,"UPP":1e30,"DOWNP":0,` + pos + `}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if e, err := countingPayload(t, tt.parameter); err == nil {
+				t.Errorf("accepted %+v", e)
+			}
+		})
+	}
+}
+
+// A device may report only one direction.
+func TestCountingOneDirectionIsEnough(t *testing.T) {
+	e, err := countingPayload(t, `{"CMDNO":1,"UPP":2,"P":{"W":"1","J":"1","T":"20260912093000"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.On != 2 || e.Off != 0 {
+		t.Errorf("counted %d on and %d off", e.On, e.Off)
+	}
+}
+
+func TestCountingRejectsBadTime(t *testing.T) {
+	for _, tt := range []struct{ name, clock string }{
+		{"missing", ""},
+		{"year zero", "00000000000000"},
+		{"year 1970", "19700101000000"},
+		{"year 9999", "99991231235959"},
+		{"month 13", "20261312093000"},
+		{"day 32", "20260932093000"},
+		{"February 30", "20260230093000"},
+		{"hour 24", "20260912243000"},
+		{"minute 60", "20260912096000"},
+		{"second 60", "20260912093060"},
+		{"short", "2026091209"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := fmt.Sprintf(`{"CMDNO":1,"UPP":1,"DOWNP":0,"P":{"W":"1","J":"1","T":%q}}`, tt.clock)
+			if e, err := countingPayload(t, p); err == nil {
+				t.Errorf("accepted %+v", e)
+			}
+		})
+	}
 }

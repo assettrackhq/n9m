@@ -26,5 +26,21 @@
 //
 // A device identifies itself with DSNO, its serial number, in CONNECT. That is the
 // whole authentication: anyone who knows a serial can present it. Keep an allow-list
-// and keep the port off the public internet.
+// and keep the port off the public internet. DSNO and ParseCreateStream check the shape
+// of what they return (bounded length, visible ASCII) and nothing more.
+//
+// # Serving connections
+//
+// The package never touches a socket, so what keeps a server alive is the caller's:
+//
+//   - set a read deadline on every connection and extend it as frames arrive;
+//   - recover() in the goroutine that serves each connection;
+//   - refuse an unknown DSNO right after CONNECT, before doing any work for it.
+//
+// # Values that are rejected
+//
+// A value a device cannot have sent is an error, not a clamped or zero value: a time
+// outside MinYear..MaxYear or one whose fields are not a real date, a coordinate that is
+// not finite or lies outside ±90 and ±180 degrees, a negative counter, and a counting
+// event with no CMDNO, no UPP and DOWNP, or no time.
 package n9m

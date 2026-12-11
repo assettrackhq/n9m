@@ -16,7 +16,8 @@ type Telemetry struct {
 	// TaskID has to go back in the acknowledgement.
 	TaskID string
 
-	// Time is the device clock as epoch seconds, so this one is unambiguous.
+	// Time is the device clock as epoch seconds, so this one is unambiguous. It is zero
+	// when the report carries no TIME and otherwise falls in MinYear..MaxYear.
 	Time time.Time
 
 	// Satellites is GPS.PLANNET, the satellites in view.
@@ -86,7 +87,7 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 	}
 	var r struct {
 		TaskID string `json:"TASKID"`
-		Time   int64  `json:"TIME"`
+		Time   *int64 `json:"TIME"`
 		GPS    struct {
 			Plannet int `json:"PLANNET"`
 		} `json:"GPS"`
@@ -132,8 +133,13 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 		Temp:       r.Temp,
 		Voltage:    r.Voltage,
 	}
-	if r.Time > 0 {
-		t.Time = time.Unix(r.Time, 0).UTC()
+	if r.Time != nil {
+		first := time.Date(MinYear, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+		past := time.Date(MaxYear+1, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+		if *r.Time < first || *r.Time >= past {
+			return nil, fmt.Errorf("n9m: telemetry TIME %d outside the years %d..%d", *r.Time, MinYear, MaxYear)
+		}
+		t.Time = time.Unix(*r.Time, 0).UTC()
 	}
 	for _, s := range r.Storage {
 		t.Storage = append(t.Storage, StorageSlot(s))

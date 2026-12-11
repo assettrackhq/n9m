@@ -1,6 +1,7 @@
 package annexb_test
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 	"time"
@@ -149,6 +150,105 @@ func TestSplitterStartCodeAcrossWrites(t *testing.T) {
 	}
 	if !found {
 		t.Error("the keyframe was lost at a chunk boundary")
+	}
+}
+
+// A unit that arrives in small chunks must cost one pass over its bytes, not one pass
+// per chunk. Rescanning from the start of the unit took minutes on this input.
+func TestSplitterLinearOnOneLongUnit(t *testing.T) {
+	const chunk = 16
+	body := make([]byte, annexb.DefaultLimit-2*len(short)-1)
+	for i := range body {
+		body[i] = 0xaa
+	}
+	stream := nal(short, 0x65, body...)
+
+	var s annexb.Splitter
+	begin := time.Now()
+	for off := 0; off < len(stream); off += chunk {
+		if _, err := s.Write(stream[off:min(off+chunk, len(stream))]); err != nil {
+			t.Fatal(err)
+		}
+		if unit, ok := s.Next(); ok {
+			t.Fatalf("unit of %d bytes returned before its end", len(unit))
+		}
+	}
+	if took := time.Since(begin); took > time.Second {
+		t.Errorf("%d bytes in %d-byte chunks took %s", len(stream), chunk, took)
+	}
+
+	if _, err := s.Write(short); err != nil {
+		t.Fatal(err)
+	}
+	unit, ok := s.Next()
+	if !ok || len(unit) != len(stream) {
+		t.Errorf("got %d bytes, ok %v, want the whole %d-byte unit", len(unit), ok, len(stream))
+	}
+}
+
+// Without any start code nothing is worth keeping, and nothing may take long.
+func TestSplitterLinearWithoutStartCode(t *testing.T) {
+	var s annexb.Splitter
+	chunk := make([]byte, 64)
+	for i := range chunk {
+		chunk[i] = 0xaa
+	}
+	begin := time.Now()
+	for i := 0; i < annexb.DefaultLimit/len(chunk); i++ {
+		if _, err := s.Write(chunk); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.Next(); ok {
+			t.Fatal("a unit came out of bytes with no start code")
+		}
+	}
+	if took := time.Since(begin); took > 2*time.Second {
+		t.Errorf("4 MB without a start code took %s", took)
+	}
+	if s.Buffered() > 2 {
+		t.Errorf("%d bytes kept with no start code in sight", s.Buffered())
+	}
+}
+
+// Splitting must not depend on where the chunks end, so the cached scan position
+// cannot hide a start code.
+func TestSplitterSameUnitsForEveryChunking(t *testing.T) {
+	stream := append([]byte{0xde, 0xad}, nal(long, 0x67, 0x00, 0x00, 0x02)...)
+	stream = append(stream, nal(short, 0x65, 0x00, 0x01, 0x00, 0x00)...)
+	stream = append(stream, nal(short, 0x41, 0x9a)...)
+	stream = append(stream, long...)
+
+	units := func(chunk int) [][]byte {
+		var s annexb.Splitter
+		var out [][]byte
+		for off := 0; off < len(stream); off += chunk {
+			if _, err := s.Write(stream[off:min(off+chunk, len(stream))]); err != nil {
+				t.Fatal(err)
+			}
+			for {
+				unit, ok := s.Next()
+				if !ok {
+					break
+				}
+				out = append(out, append([]byte{}, unit...))
+			}
+		}
+		return out
+	}
+	want := units(len(stream))
+	if len(want) != 3 {
+		t.Fatalf("whole stream split into %d units, want 3", len(want))
+	}
+	for chunk := 1; chunk < len(stream); chunk++ {
+		got := units(chunk)
+		if len(got) != len(want) {
+			t.Fatalf("%d-byte chunks gave %d units, want %d", chunk, len(got), len(want))
+		}
+		for i := range want {
+			if !bytes.Equal(got[i], want[i]) {
+				t.Errorf("%d-byte chunks: unit %d is % x, want % x", chunk, i, got[i], want[i])
+			}
+		}
 	}
 }
 

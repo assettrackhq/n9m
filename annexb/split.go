@@ -27,6 +27,11 @@ type Splitter struct {
 	buf []byte
 	off int
 	err error
+
+	// scanned is how far into buf a search for the end of the current unit has
+	// already got, so a unit that arrives in many small chunks is not rescanned from
+	// its start on every Next. It is zero whenever buf does not begin at a start code.
+	scanned int
 }
 
 // Write appends a chunk off the connection. It implements io.Writer, so an
@@ -65,11 +70,13 @@ func (s *Splitter) Next() ([]byte, bool) {
 		}
 		return nil, false
 	}
-	end := index(s.buf, start+len(startCode))
+	end := index(s.buf, max(start+len(startCode), s.scanned))
 	if end < 0 {
 		if start > 0 {
 			s.buf = s.buf[:copy(s.buf, s.buf[start:])]
 		}
+		// The last two bytes may be the beginning of a start code the next chunk completes.
+		s.scanned = max(s.scanned, len(s.buf)-(len(startCode)-1))
 		return nil, false
 	}
 	s.off = end
@@ -86,6 +93,7 @@ func (s *Splitter) compact() {
 	if s.off > 0 {
 		s.buf = s.buf[:copy(s.buf, s.buf[s.off:])]
 		s.off = 0
+		s.scanned = 0
 	}
 }
 
