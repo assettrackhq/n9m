@@ -1,7 +1,9 @@
 package annexb
 
-// NAL unit types the media channel sends. The device sends a parameter set pair
-// followed by one IDR and then non-IDR slices, and nothing else.
+// NAL unit types the media channel sends. In the raw capture the session carried a
+// parameter set pair followed by one IDR and then non-IDR slices, and nothing else;
+// on an AD Plus 2.0 a key picture with its parameter sets arrives about every 15
+// pictures inside one connection.
 const (
 	TypeSlice = 1 // a non-IDR picture
 	TypeIDR   = 5 // a keyframe
@@ -26,6 +28,7 @@ func Type(nal []byte) (uint8, bool) {
 // counting frames and driving a presentation clock go by. Parameter sets do not.
 func IsPicture(t uint8) bool { return t == TypeSlice || t == TypeIDR }
 
-// IsKeyframe reports whether a unit of this type can start a decode. The device sends
-// exactly one of these per media session.
+// IsKeyframe reports whether a unit of this type can start a decode. One key frame
+// per session was observed on one model only; an AD Plus 2.0 sends one about every 15
+// pictures inside one connection.
 func IsKeyframe(t uint8) bool { return t == TypeIDR }

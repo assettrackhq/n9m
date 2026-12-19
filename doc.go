@@ -5,7 +5,9 @@
 // Parse turns a frame's payload into a Message, and the typed decoders turn a Message
 // into a counting event, a telemetry report or a channel configuration. The Ack* and
 // command builders produce the exact JSON the firmware was observed to accept.
-// Subpackage annexb splits the media channel's H.264 elementary stream.
+// MediaReader reads the media channel after the handshake, both the raw Annex-B
+// stream one model sends and the framed 0x0200 pictures an AD Plus 2.0 sends.
+// Subpackage annexb splits the raw H.264 stream into NAL units.
 //
 // # Ownership of bytes
 //

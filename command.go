@@ -70,9 +70,10 @@ type LiveRequest struct {
 // further request answers ERRORCODE 26 "TASK FULL" until the device reboots. Closing
 // the media connection frees the slot about a second later.
 //
-// The device also sends exactly one keyframe per media session, at the start. A
-// viewer that joins later sees nothing until the stream is torn down and asked for
-// again, which is why servers re-request live view every few seconds.
+// On the earlier model the device sends exactly one keyframe per media session, at
+// the start; an AD Plus 2.0 repeats a key frame about every 15 pictures. On the
+// earlier model a viewer that joins later sees nothing until the stream is torn down
+// and asked for again, which is why servers re-request live view every few seconds.
 func RequestLive(req LiveRequest) ([]byte, error) {
 	if req.Channel < 1 || req.IPAndPort == "" || req.StreamName == "" {
 		return nil, ErrCommand

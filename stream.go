@@ -43,8 +43,9 @@ func StreamName(kind StreamKind, dsno string, channel int, suffix string) string
 // ParseCreateStream reads the handshake that opens a media connection and returns the
 // stream name, which is how the connection is matched to the command that asked for
 // it. The name is at most MaxStreamNameLen characters of visible ASCII, or it is an
-// error. Answer it with AckCreateStream; everything the device sends afterwards is a raw
-// H.264 elementary stream, not frames.
+// error. Answer it with AckCreateStream; what the device sends afterwards is read with
+// MediaReader: raw H.264 Annex-B on the earlier model, or 12-byte type 0x0200 frames
+// on an AD Plus 2.0.
 func ParseCreateStream(m *Message) (streamName string, err error) {
 	if m.Kind() != KindCreateStream {
 		return "", fmt.Errorf("n9m: %s is not a media handshake", m.Kind())
