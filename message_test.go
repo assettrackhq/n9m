@@ -278,5 +278,10 @@ func FuzzParse(f *testing.F) {
 		_, _ = m.Telemetry()
 		_, _ = m.ChannelConfig()
 		_, _ = n9m.ParseCreateStream(m)
+		_, _ = m.IOStatus(time.UTC)
+		_, _ = m.Alarm(time.UTC)
+		_, _ = m.SupportService()
+		_, _ = m.DevInfoChange()
+		_, _ = m.Modem()
 	})
 }

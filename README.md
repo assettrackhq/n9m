@@ -5,10 +5,10 @@
 [![Licence](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
 
 N9M is what a Streamax mobile DVR speaks to its platform: JSON over TCP behind a fixed
-12-byte binary header. The name is the device's own — the recorder's menu calls it N9M and
-Wialon lists it under that name, flespi labels the same protocol `streamax`, and Traccar
-forks carry an `N9m` decoder. Streamax publishes nothing: the download page offers an
-ActiveX installer, and the Ceiba OpenAPI is the platform's HTTP API, not the wire.
+12-byte binary header. The name is the device's own — the recorder's menu calls it N9M,
+Wialon lists it under that name, and Traccar forks carry an `N9m` decoder. Streamax
+publishes nothing: the download page offers an ActiveX installer, and the Ceiba OpenAPI
+is the platform's HTTP API, not the wire.
 
 This library is that protocol in Go, with no dependencies: framing, the envelope and its
 two anomalies, the message catalogue, counting events, telemetry, channel configuration,
