@@ -232,7 +232,8 @@ type Modem struct {
 	// IP is the modem's address as text. Empty when the report carries none.
 	IP string
 
-	// Interface is NN, the network interface name, e.g. "ppp0".
+	// Interface is NN. Unconfirmed: read from the key name; the capture carries
+	// "ppp0".
 	Interface string
 
 	// RSSI is RSSI as sent. Unconfirmed: the scale or units.
@@ -249,7 +250,10 @@ type Modem struct {
 	// SIM.
 	SIMs int
 
-	// Enabled is EN != 0. Unconfirmed: the meaning; both captures carry 0.
+	// En is EN as sent. Unconfirmed: what the number means; both captures carry 0.
+	En int
+
+	// Enabled is En != 0. Unconfirmed: the meaning; both captures carry 0.
 	Enabled bool
 
 	// MN is MN as sent. Unconfirmed: what it means; the capture carries 25.
@@ -260,26 +264,33 @@ type Modem struct {
 
 	// BHS is BHS as sent. Unconfirmed: what it means; the captures carry 2 and 6.
 	BHS int
+
+	// Raw is every WLM key as it arrived, so a model that sends more fields than
+	// this struct does not lose them.
+	Raw map[string]json.RawMessage
 }
 
-// Online reports whether the modem reported an IP address: IP != "". The down
-// sample carries an empty IP right before the recorder reset its socket, so an
-// empty IP is what the device reported on the way down, not proof the modem is off.
-// Unconfirmed: what it reports while the modem has no address.
-func (m *Modem) Online() bool { return m.IP != "" }
+// Online reports whether the modem reported an IP address: IP != "". A nil receiver
+// reports false. In one capture, the recorder reset its socket in the same second
+// and the WLM carries an empty IP, so an empty IP is what the device reported on the
+// way down, not proof the modem is off. Unconfirmed: what it reports while the modem
+// has no address.
+func (m *Modem) Online() bool { return m != nil && m.IP != "" }
 
-// Modem decodes DEVEMM/DEVINFOCHANGEUPLOAD's WLM block. It returns nil, nil when
-// PARAMETER has no WLM, as on the AD Plus 2.0's CVSI-only report.
+// Modem decodes DEVEMM/DEVINFOCHANGEUPLOAD's WLM block. A missing or null PARAMETER
+// is an error, like DevInfoChange. It returns nil, nil when PARAMETER is an object
+// without WLM, as on the AD Plus 2.0's CVSI-only report.
 //
-// Non-empty strings have to be visible ASCII within their limits (ICCID, IMEI,
-// IMSI and NN), a non-empty IP has to parse as an IPv4 or IPv6 address, and the
-// numeric fields may not be negative. Enabled is EN != 0.
+// Non-empty strings have to be visible ASCII within the library's limits (ICCID,
+// IMEI, IMSI and NN), a non-empty IP has to parse as an IPv4 or IPv6 address, and
+// SIMS may not be negative. The other numeric fields are kept raw as sent, whatever
+// their sign. Enabled is En != 0.
 func (m *Message) Modem() (*Modem, error) {
 	if m.Kind() != KindDevInfoChange {
 		return nil, fmt.Errorf("n9m: %s is not a device info change", m.Kind())
 	}
 	if nullParameter(m.Parameter) {
-		return nil, nil
+		return nil, errors.New("n9m: device info change has no PARAMETER")
 	}
 	var p struct {
 		WLM *json.RawMessage `json:"WLM"`
@@ -308,6 +319,10 @@ func (m *Message) Modem() (*Modem, error) {
 	if err := json.Unmarshal(*p.WLM, &w); err != nil {
 		return nil, fmt.Errorf("n9m: decode device info change WLM: %w", err)
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(*p.WLM, &raw); err != nil {
+		return nil, fmt.Errorf("n9m: decode device info change WLM: %w", err)
+	}
 	for _, c := range []struct {
 		name  string
 		value string
@@ -328,22 +343,8 @@ func (m *Message) Modem() (*Modem, error) {
 			return nil, fmt.Errorf("n9m: device info change WLM IP %q is not an IP address", w.IP)
 		}
 	}
-	for _, c := range []struct {
-		name string
-		n    int
-	}{
-		{"RSSI", w.RSSI},
-		{"NT", w.NetType},
-		{"NM", w.NetMode},
-		{"SIMS", w.SIMs},
-		{"EN", w.En},
-		{"MN", w.MN},
-		{"MS", w.MS},
-		{"BHS", w.BHS},
-	} {
-		if c.n < 0 {
-			return nil, fmt.Errorf("n9m: device info change WLM %s is negative: %d", c.name, c.n)
-		}
+	if w.SIMs < 0 {
+		return nil, fmt.Errorf("n9m: device info change WLM SIMS is negative: %d", w.SIMs)
 	}
 	return &Modem{
 		ICCID:     w.ICCID,
@@ -355,9 +356,11 @@ func (m *Message) Modem() (*Modem, error) {
 		NetType:   w.NetType,
 		NetMode:   w.NetMode,
 		SIMs:      w.SIMs,
+		En:        w.En,
 		Enabled:   w.En != 0,
 		MN:        w.MN,
 		MS:        w.MS,
 		BHS:       w.BHS,
+		Raw:       raw,
 	}, nil
 }

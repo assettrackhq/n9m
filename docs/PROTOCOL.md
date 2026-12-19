@@ -2,7 +2,7 @@
 
 N9M is the native protocol of Streamax MDVRs: JSON over TCP behind a fixed 12-byte binary
 header. The name is the device's own — it is what the DVR's own menu calls it, and what
-Wialon lists it as. `streamax` is only flespi's label for it.
+Wialon lists it as.
 
 Streamax publishes nothing. Its download page carries an ActiveX installer, and the Ceiba
 OpenAPI is the platform's HTTP API, not the wire. What follows was written from two open
@@ -237,9 +237,6 @@ is UTC or the local clock written as epoch seconds; what an alarm expects in ret
 
 ### Unconfirmed
 
-- `UPDATEIOSTATUSINFO` for ignition. The reference's branch was written from flespi's
-  documentation rather than a capture, looking for `PARAMETER.ACC` and then `PARAMETER.A`.
-  An AD Plus 2.0 sends `UPDATEIOSTATUS` with `ACC.A` instead.
 - `DEVEMM / DISPATHERPROXYMSG`, a remote-configuration tunnel the vendor's own cloud uses.
   Only the outer envelope is known: `PARAMETER.A` (direction), `DT` (type), `L` (length),
   `M` (multiplex id). The firmware's spelling of "dispatcher" is part of the protocol.
@@ -249,16 +246,19 @@ is UTC or the local clock written as epoch seconds; what an alarm expects in ret
 A second Streamax recorder model sends two shapes the AD Plus 2.0 does not; the
 samples are under `testdata/mdvr`, with identifiers replaced.
 
-- `DEVEMM / UPDATEIOSTATUSINFO` is an input report. `PARAMETER.IO[]` carries `SNO`
-  (1..64), `NAME` (display text), `NSER` (short identifier), `S` and `U`, beside
-  `SERIAL`, `REAL` and `TIMESTAMP` (epoch seconds). Unconfirmed: what the input
-  `S` and `U`, `SERIAL` and `REAL` mean, and whether `TIMESTAMP` is UTC or the
-  device's local clock. The recorder did not resend a serial it had not had
+- `DEVEMM / UPDATEIOSTATUSINFO` is an input report. `PARAMETER.IO[]` carries `SNO`,
+  `NAME`, `NSER`, `S` and `U`, beside `SERIAL`, `REAL` and `TIMESTAMP`. `TIMESTAMP` is
+  UTC epoch seconds: in the capture it matched the frame's arrival within 1 s. `SNO`
+  1..64 and the `NAME` and `NSER` length limits are this library's limits, not device
+  facts. Unconfirmed: what the input `S` and `U`, `SERIAL` and `REAL` mean; `NAME` and
+  `NSER` are read from the key name. The recorder did not resend a serial it had not had
   answered, so no answer is sent; unconfirmed whether one is expected.
 - `DEVEMM / DEVINFOCHANGEUPLOAD` can carry a `WLM` block: `ICCID`, `IMEI`, `IMSI`,
   `IP`, `NN` (interface), `RSSI`, `NT` (network type), `NM` (network mode), `SIMS`,
-  `EN`, `MN`, `MS` and `BHS`. A sample taken right before the recorder reset its
-  socket carries an empty `IP`. Unconfirmed: what the numeric fields mean.
+  `EN`, `MN`, `MS` and `BHS`. Unconfirmed: what the numeric fields mean, and whether
+  `NN` is the network interface, read from the key name. In one capture, the recorder
+  reset its socket in the same second and the WLM carries an empty `IP`. Only `SIMS`
+  has to be non-negative; the other numeric fields are kept raw as sent.
 
 ## Server commands
 
@@ -372,9 +372,10 @@ keyframe per session; one task slot.
 
 Confirmed on an AD Plus 2.0: `UPDATEIOSTATUS` with `ACC.A` and `P`; `SENDALARMINFO`;
 `GETSUPPORTSERVICE`; `DEVINFOCHANGEUPLOAD`; the binary position frame; partial telemetry.
+Confirmed on another model: `UPDATEIOSTATUSINFO`; `DEVINFOCHANGEUPLOAD` with `WLM`.
 
-Unconfirmed: ignition through `UPDATEIOSTATUSINFO`; the contents
-of the `DISPATHERPROXYMSG` tunnel; how `CHANNEL` is encoded for playback; the scale of
+Unconfirmed: the contents of the `DISPATHERPROXYMSG` tunnel; the fields marked
+unconfirmed above; how `CHANNEL` is encoded for playback; the scale of
 `TEMP` and `VOLTAGE`; the code tables for `FAULT.TYPE` and `ERRORCODE` beyond `0`, `6` and
 `26`; the full `PARAMETER` set per model; whether a real stop command for live view
 exists; the behaviour of `PBST`, `VIDEOTYPE`, `PT`, `CALENDARTYPE` and `FILETYPE` outside

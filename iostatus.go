@@ -6,8 +6,9 @@ import (
 	"time"
 )
 
-// The longest input NAME and NSER and the highest SNO an UPDATEIOSTATUSINFO
-// report may carry. NAME is display text and NSER an identifier.
+// The library's limits for an UPDATEIOSTATUSINFO input: SNO 1..MaxInputNo, NAME
+// up to MaxInputNameLen bytes and NSER up to MaxInputShortLen characters. They are
+// this library's limits, not device facts.
 const (
 	MaxInputNameLen  = 64
 	MaxInputShortLen = 32
@@ -16,15 +17,16 @@ const (
 
 // An Input is one entry of IO in an UPDATEIOSTATUSINFO report.
 type Input struct {
-	// No is SNO, the input number, 1..MaxInputNo.
+	// No is SNO, the input number, 1..MaxInputNo in this library's limits.
 	No int
 
-	// Name is NAME, the display name: 1..MaxInputNameLen bytes of UTF-8 text
-	// without control characters.
+	// Name is NAME. Unconfirmed: read from the key name; the sample carries
+	// "Sensor1", "Sensor2" and "Sensor3". It has to be 1..MaxInputNameLen bytes of
+	// UTF-8 text without control characters.
 	Name string
 
-	// Short is NSER, the short identifier: 1..MaxInputShortLen characters of
-	// visible ASCII.
+	// Short is NSER. Unconfirmed: read from the key name; the sample carries "S1",
+	// "S2" and "S3". It has to be 1..MaxInputShortLen characters of visible ASCII.
 	Short string
 
 	// State is S as sent. Unconfirmed: what the numbers mean; the sample carries
@@ -59,21 +61,23 @@ type IOStatus struct {
 	// what it reports; the sample carries 0.
 	Real *int
 
-	// Time is TIMESTAMP, epoch seconds. It is zero when PARAMETER has no
-	// TIMESTAMP and otherwise falls in MinYear..MaxYear. Unconfirmed: whether
-	// the device means UTC or its local clock.
+	// Time is TIMESTAMP, UTC epoch seconds; it matched the frame's arrival within
+	// 1 s in the capture. It is zero when PARAMETER has no TIMESTAMP and otherwise
+	// falls in MinYear..MaxYear. It is returned in UTC regardless of loc.
 	Time time.Time
 }
 
 // IOStatus decodes an input status report. Times in P are read in loc, the zone the
-// device's own clock is set to; TIMESTAMP is epoch seconds and is not affected by loc.
+// device's own clock is set to; TIMESTAMP is UTC epoch seconds and is not affected
+// by loc, and Time is returned in UTC regardless of loc.
 //
 // ACC is absent or null, or an object with A; P is absent or null, or a position
 // object, whose coordinates and time are validated as in Counting. IO is absent or
-// null, or an array of inputs, each with SNO in 1..MaxInputNo, NAME display text
-// within MaxInputNameLen, NSER visible ASCII within MaxInputShortLen, and
-// non-negative S and U. SERIAL and REAL, when present, may not be negative, and
-// TIMESTAMP, when present, has to fall in MinYear..MaxYear.
+// null, or an array of inputs, each with SNO in 1..MaxInputNo, NAME within
+// MaxInputNameLen bytes of UTF-8 text, NSER within MaxInputShortLen characters of
+// visible ASCII, and non-negative S and U; these bounds are the library's, not
+// device facts. SERIAL and REAL, when present, may not be negative, and TIMESTAMP,
+// when present, has to fall in MinYear..MaxYear.
 func (m *Message) IOStatus(loc *time.Location) (*IOStatus, error) {
 	if m.Kind() != KindIOStatus {
 		return nil, fmt.Errorf("n9m: %s is not an IO status report", m.Kind())

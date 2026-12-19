@@ -167,6 +167,24 @@ func TestIOStatusInfoGolden(t *testing.T) {
 	}
 }
 
+func TestIOStatusInfoTimeIsUTC(t *testing.T) {
+	m := parseFile(t, "testdata/mdvr/io-status-info.json")
+	for _, loc := range []*time.Location{
+		time.UTC,
+		time.FixedZone("UTC+8", 8*3600),
+		time.FixedZone("UTC-5", -5*3600),
+		nil,
+	} {
+		s, err := m.IOStatus(loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := time.Unix(1797698677, 0).UTC(); !s.Time.Equal(want) || s.Time.Location() != time.UTC {
+			t.Errorf("loc %v: time %s, want %s in UTC", loc, s.Time, want)
+		}
+	}
+}
+
 func ioStatusInfoPayload(t *testing.T, parameter string) (*n9m.IOStatus, error) {
 	t.Helper()
 	m, err := n9m.Parse([]byte(`{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUSINFO","PARAMETER":` + parameter + `}`))

@@ -1,6 +1,8 @@
 package n9m_test
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -25,10 +27,26 @@ func TestModemSamples(t *testing.T) {
 				NetType:   4,
 				NetMode:   7,
 				SIMs:      1,
+				En:        0,
 				Enabled:   false,
 				MN:        25,
 				MS:        0,
 				BHS:       2,
+				Raw: map[string]json.RawMessage{
+					"BHS":   json.RawMessage(`2`),
+					"EN":    json.RawMessage(`0`),
+					"ICCID": json.RawMessage(`"8900000000000000001F"`),
+					"IMEI":  json.RawMessage(`"860000000000001"`),
+					"IMSI":  json.RawMessage(`"001010000000001"`),
+					"IP":    json.RawMessage(`"10.0.0.2"`),
+					"MN":    json.RawMessage(`25`),
+					"MS":    json.RawMessage(`0`),
+					"NM":    json.RawMessage(`7`),
+					"NN":    json.RawMessage(`"ppp0"`),
+					"NT":    json.RawMessage(`4`),
+					"RSSI":  json.RawMessage(`4`),
+					"SIMS":  json.RawMessage(`1`),
+				},
 			},
 			true,
 		},
@@ -44,10 +62,26 @@ func TestModemSamples(t *testing.T) {
 				NetType:   0,
 				NetMode:   0,
 				SIMs:      0,
+				En:        0,
 				Enabled:   false,
 				MN:        25,
 				MS:        0,
 				BHS:       6,
+				Raw: map[string]json.RawMessage{
+					"BHS":   json.RawMessage(`6`),
+					"EN":    json.RawMessage(`0`),
+					"ICCID": json.RawMessage(`""`),
+					"IMEI":  json.RawMessage(`""`),
+					"IMSI":  json.RawMessage(`""`),
+					"IP":    json.RawMessage(`""`),
+					"MN":    json.RawMessage(`25`),
+					"MS":    json.RawMessage(`0`),
+					"NM":    json.RawMessage(`0`),
+					"NN":    json.RawMessage(`""`),
+					"NT":    json.RawMessage(`0`),
+					"RSSI":  json.RawMessage(`0`),
+					"SIMS":  json.RawMessage(`0`),
+				},
 			},
 			false,
 		},
@@ -64,7 +98,7 @@ func TestModemSamples(t *testing.T) {
 			if modem == nil {
 				t.Fatal("no modem")
 			}
-			if *modem != tt.want {
+			if !reflect.DeepEqual(*modem, tt.want) {
 				t.Errorf("modem\n got: %+v\nwant: %+v", *modem, tt.want)
 			}
 			if got := modem.Online(); got != tt.online {
@@ -98,8 +132,7 @@ func TestModemAbsentWLM(t *testing.T) {
 	}{
 		{"empty object", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD","PARAMETER":{}}`},
 		{"null WLM", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD","PARAMETER":{"WLM":null}}`},
-		{"absent PARAMETER", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD"}`},
-		{"null PARAMETER", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD","PARAMETER":null}`},
+		{"other key", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD","PARAMETER":{"CVSI":{}}}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m, err := n9m.Parse([]byte(tt.payload))
@@ -112,6 +145,29 @@ func TestModemAbsentWLM(t *testing.T) {
 			}
 			if modem != nil {
 				t.Errorf("modem %+v", modem)
+			}
+		})
+	}
+}
+
+func TestModemMissingParameter(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+	}{
+		{"absent", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD"}`},
+		{"null", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD","PARAMETER":null}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := n9m.Parse([]byte(tt.payload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			modem, err := m.Modem()
+			if err == nil {
+				t.Errorf("accepted %+v", modem)
+			} else if !strings.HasPrefix(err.Error(), "n9m: ") {
+				t.Errorf("error %q is not prefixed n9m: ", err)
 			}
 		})
 	}
@@ -130,6 +186,9 @@ func TestModemEnabledAndIP(t *testing.T) {
 	modem, err := modemFrom(t, `{"WLM":{"EN":1,"IP":"2001:db8::1","NN":"eth0"}}`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if modem.En != 1 {
+		t.Errorf("EN %d, want 1", modem.En)
 	}
 	if !modem.Enabled {
 		t.Error("EN 1 decoded as disabled")
@@ -151,6 +210,31 @@ func TestModemEnabledAndIP(t *testing.T) {
 	if modem.Online() || modem.Enabled {
 		t.Errorf("empty WLM online or enabled: %+v", modem)
 	}
+
+	var nilModem *n9m.Modem
+	if nilModem.Online() {
+		t.Error("a nil modem reported online")
+	}
+}
+
+func TestModemNegativeNumbersAndRaw(t *testing.T) {
+	modem, err := modemFrom(t, `{"WLM":{"RSSI":-1,"NT":-2,"NM":-3,"SIMS":0,"EN":-4,"MN":-5,"MS":-6,"BHS":-7,"EXTRA":true}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if modem.RSSI != -1 || modem.NetType != -2 || modem.NetMode != -3 ||
+		modem.MN != -5 || modem.MS != -6 || modem.BHS != -7 {
+		t.Errorf("modem %+v", modem)
+	}
+	if modem.En != -4 || !modem.Enabled {
+		t.Errorf("EN %d, enabled %v; want -4 and true", modem.En, modem.Enabled)
+	}
+	if got := string(modem.Raw["EXTRA"]); got != "true" {
+		t.Errorf("raw EXTRA %q, want true", got)
+	}
+	if len(modem.Raw) != 9 {
+		t.Errorf("raw holds %d keys, want 9", len(modem.Raw))
+	}
 }
 
 func TestModemRejectsBadInput(t *testing.T) {
@@ -171,14 +255,7 @@ func TestModemRejectsBadInput(t *testing.T) {
 		{"NN with space", `{"WLM":{"NN":"ppp 0"}}`},
 		{"NN escape", `{"WLM":{"NN":"ppp0\u001b"}}`},
 		{"NN too long", `{"WLM":{"NN":"` + strings.Repeat("A", 65) + `"}}`},
-		{"negative RSSI", `{"WLM":{"RSSI":-1}}`},
-		{"negative NT", `{"WLM":{"NT":-1}}`},
-		{"negative NM", `{"WLM":{"NM":-1}}`},
 		{"negative SIMS", `{"WLM":{"SIMS":-1}}`},
-		{"negative EN", `{"WLM":{"EN":-1}}`},
-		{"negative MN", `{"WLM":{"MN":-1}}`},
-		{"negative MS", `{"WLM":{"MS":-1}}`},
-		{"negative BHS", `{"WLM":{"BHS":-1}}`},
 		{"fractional NT", `{"WLM":{"NT":1.5}}`},
 		{"string NN value", `{"WLM":{"NN":7}}`},
 		{"string NT value", `{"WLM":{"NT":"4"}}`},

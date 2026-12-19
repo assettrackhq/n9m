@@ -34,8 +34,8 @@ const (
 	// part of the protocol.
 	OpDispatcherProxyMsg = "DISPATHERPROXYMSG"
 
-	// OpUpdateIOStatusInfo is the spelling an earlier reference used for the input
-	// report. No capture carries it; an AD Plus 2.0 sends OpUpdateIOStatus.
+	// OpUpdateIOStatusInfo is another model's input report: IO inputs, SERIAL,
+	// REAL and TIMESTAMP. An AD Plus 2.0 sends OpUpdateIOStatus instead.
 	OpUpdateIOStatusInfo = "UPDATEIOSTATUSINFO"
 
 	// OpUpdateIOStatus carries ignition (ACC) and a position (P). Captured from an
@@ -154,7 +154,9 @@ const (
 	// KindFileList is the answer to QueryFileList, correlated by RESPONSE.SERIAL.
 	KindFileList
 
-	// KindIOStatus reports ignition (ACC.A) and a position; read it with IOStatus.
+	// KindIOStatus is an input status report: ignition (ACC.A) and a position from
+	// UPDATEIOSTATUS, or inputs, SERIAL, REAL and TIMESTAMP from UPDATEIOSTATUSINFO.
+	// Read it with IOStatus.
 	KindIOStatus
 
 	// KindProxy is a message tunnelled through the device from something behind it.
