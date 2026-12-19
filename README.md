@@ -12,10 +12,11 @@ is the platform's HTTP API, not the wire.
 
 This library is that protocol in Go, with no dependencies: framing, the envelope and its
 two anomalies, the message catalogue, counting events, telemetry, channel configuration,
-byte-exact acknowledgements and commands, and the Annex-B splitter the media channel
-needs. No sockets and no transcoding — the connection, the device registry and the storage
-stay the application's. [docs/PROTOCOL.md](docs/PROTOCOL.md) is the write-up it was built
-from: framing, the catalogue, and the firmware habits that decide a server's design.
+byte-exact acknowledgements and commands, and a media reader that handles both raw
+Annex-B and the framed pictures an AD Plus 2.0 sends. No sockets and no transcoding — the
+connection, the device registry and the storage stay the application's.
+[docs/PROTOCOL.md](docs/PROTOCOL.md) is the write-up it was built from: framing, the
+catalogue, and the firmware habits that decide a server's design.
 
 <p align="center">
   <picture>
@@ -125,21 +126,37 @@ The library parses bytes; it does not own the socket, so these belong to the cod
 
 | Package | What is in it |
 |---|---|
-| `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, alarms, ignition and positions (JSON and the binary frame), connect details, telemetry, channel configuration, stream names, and byte-exact acknowledgements and commands. No sockets. |
-| `n9m/annexb` | The media channel's payload: splitting raw H.264 into NAL units across read boundaries, reading their types, and synthesizing the presentation clock the protocol does not send. |
+| `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, alarms, ignition and positions (JSON and the binary frame), connect details, telemetry, channel configuration, stream names, byte-exact acknowledgements and commands, and `MediaReader` for both forms of the media channel. No sockets. |
+| `n9m/annexb` | The raw media channel's payload: splitting H.264 into NAL units across read boundaries, reading their types, and synthesizing the presentation clock the protocol does not send. |
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/media-dark.svg">
-    <img alt="The media channel: the device dials the port itself, the first frame carries a JSON handshake behind the same 12-byte header, everything after it is raw H.264 with no headers, and the presentation clock has to be synthesized from a picture count and the frame rate" src="docs/img/media-light.svg">
+    <img alt="The media channel: the device dials the port itself, the first frame carries a JSON handshake behind the same 12-byte header, then H.264 pictures either raw Annex-B or in framed type 0x0200 messages, and the presentation clock has to be synthesized from a picture count and the frame rate" src="docs/img/media-light.svg">
   </picture>
 </p>
+
+## The media channel
+
+After the `CREATESTREAM` handshake a recorder sends H.264 in one of two forms. The
+earlier capture is raw Annex-B with no wrapper. An AD Plus 2.0 instead sends ordinary
+12-byte N9M frames with type `0x0200`, one per picture, whose payload length is a uint16
+and so at most 65535 bytes. Each 0x0200 payload starts with a 4-byte tag — `0x00 '2' 'd'
+'c'` for a key-frame picture and `0x00 '3' 'd' 'c'` for any other — followed by a 24-bit
+little-endian length `N` in bytes 4..6; the last `N` bytes of the payload are the
+picture's Annex-B, and the bytes between are device metadata and are skipped. Byte 7 and
+the rest of the sub-header vary and are unknown. Key frames arrived about every 15
+pictures inside one connection on the AD Plus 2.0; the one-keyframe-per-session
+observation holds only for the earlier model.
+
+`n9m.NewMediaReader` peeks the first bytes, reads either form, and returns each picture
+as `MediaPicture{Key, AnnexB}`, skipping and counting non-0x0200 frames in framed mode.
 
 ## Commands
 
 | Command | What it is for |
 |---|---|
-| `cmd/fake-mdvr` | A DVR that does not exist. It connects, keeps alive, reports telemetry, sends counting events, and opens media connections when asked for video — and every firmware habit from docs/PROTOCOL.md is a flag, so a server can be held against TASK FULL, a burned task slot, resent events, one keyframe per session and playback faster than real time, on purpose. |
+| `cmd/fake-mdvr` | A DVR that does not exist. It connects, keeps alive, reports telemetry, sends counting events, and opens media connections when asked for video — and every firmware habit from docs/PROTOCOL.md is a flag, so a server can be held against TASK FULL, a burned task slot, resent events, one keyframe per session on the earlier model and playback faster than real time, on purpose. |
 
 ```bash
 go run ./cmd/fake-mdvr -server 127.0.0.1:21083 -counting 5s
@@ -163,7 +180,8 @@ one of them is the most useful thing anyone can send.
 `FrameReader.Next` returns a slice of its own buffer, valid until the next call. Copy what
 you keep. Everything a `Message` hands back is either a copy or a decoded value, so a
 decoded event outlives the read it came from. `annexb.Splitter.Next` is the same rule as
-the frame reader: the unit is valid until the next call.
+the frame reader: the unit is valid until the next call, and so is
+`MediaReader.Next`'s `MediaPicture.AnnexB`.
 
 ## Correctness
 

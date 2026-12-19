@@ -85,7 +85,9 @@ Two things a decoder has to survive:
   the control channel. The reference drops anything whose first character is not `{`, and
   so does this library: `Parse` returns `ErrNotJSON`, which is not a framing error.
 - The same header is used for the **first** frame of a media connection, the handshake.
-  Everything after it on that connection is raw video with no headers at all.
+  On the earlier capture everything after it on that connection is raw video with no
+  headers at all; an AD Plus 2.0 keeps sending 12-byte headers with type `0x02 0x00`
+  around each picture (see "The media channel").
 
 ## The envelope
 
@@ -317,7 +319,7 @@ list, then ask for a segment it named.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="img/media-dark.svg">
-    <img alt="The media connection: the device dials the port, the first frame is a JSON handshake behind the same 12-byte header, everything after it is raw H.264, and the presentation clock is synthesized from a picture count and the frame rate" src="img/media-light.svg">
+    <img alt="The media connection: the device dials the port, the first frame is a JSON handshake behind the same 12-byte header, then H.264 pictures either raw Annex-B or in framed type 0x0200 messages, and the presentation clock is synthesized from a picture count and the frame rate" src="img/media-light.svg">
   </picture>
 </p>
 
@@ -330,20 +332,48 @@ A separate TCP connection that **the device opens**, to the address from `IPANDP
    ```json
    {"MODULE":"CERTIFICATE","OPERATION":"CREATESTREAM","RESPONSE":{"ERRORCODE":0,"STREAMNAME":"..."},"SESSION":"..."}
    ```
-3. Everything after that is **raw H.264 Annex-B**, with nothing around it. Confirmed
-   against a 400 KB dump of a live session: plain `00 00 00 01` start codes, SPS and PPS
-   and an IDR first, then a PPS and a P-slice per picture. There is no RTP and no SSRC —
-   the `SSRC`, `CSRC` and `PT` fields on the control channel are session bookkeeping, not
-   packet headers.
+3. Everything after that is H.264, in one of two forms depending on the model.
+
+**Raw Annex-B.** The earlier capture is a raw H.264 Annex-B elementary stream with
+nothing around it. Confirmed against a 400 KB dump of a live session: plain `00 00 00 01`
+start codes, SPS and PPS and an IDR first, then a PPS and a P-slice per picture. There is
+no RTP and no SSRC — the `SSRC`, `CSRC` and `PT` fields on the control channel are session
+bookkeeping, not packet headers.
+
+**Framed 0x0200 pictures.** An AD Plus 2.0 does not send raw Annex-B straight after the
+handshake. The media connection is a sequence of ordinary 12-byte N9M frames, one per
+picture, with byte 0 `0x08`, bytes 1..2 `0x02 0x00` (type 0x0200), bytes 6..7 the payload
+length as a big-endian uint16, and byte 8 `0x52`. Confirmed from a live capture of 13
+media connections and 594 frames, all parsed; the extracted H.264 decodes in ffmpeg as
+High 704x480.
+
+Each 0x0200 payload starts with a 4-byte tag, then a 24-bit little-endian length:
+
+```
+offset      size  value
+0..4        4     tag: 0x00 '2' 'd' 'c' key-frame picture, 0x00 '3' 'd' 'c' any other picture
+4..7        3     N, uint24 LE: length of the Annex-B at the end of the payload
+7..end-N    ...   device metadata (overlay boxes, a text block), skipped
+end-N..end  N     the picture's H.264 Annex-B, starting 00 00 00 01; a key frame carries
+                  SPS, PPS and the IDR
+```
+
+"dc" is the AVI FourCC for compressed video. The outer length field is a uint16, so a
+framed payload is at most 65535 bytes; `N` may not exceed the payload length minus 7.
+Byte 7 and the rest of the sub-header vary between frames and are unknown. Key frames
+arrive about every 15 pictures inside one connection on the AD Plus 2.0, so the "one key
+frame per session" observation holds for the earlier model only.
 
 What that means for an implementation:
 
-- Read boundaries have nothing to do with NAL boundaries, so a server needs its own
-  splitter, and the last unit always stays in the buffer until the next start code
-  arrives. That is `n9m/annexb`.
-- **There are no presentation timestamps.** They have to be synthesized from a count of
-  pictures (NAL types 1 and 5) and the frame rate from `CONFIGMODEL`. Without that, a
-  playback stream arriving faster than real time destroys the timeline.
+- Read boundaries have nothing to do with NAL, picture or frame boundaries, so a server
+  needs its own splitter and frame reader, and in raw mode the last unit always stays in
+  the buffer until the next start code arrives. `n9m.MediaReader` peeks the first bytes
+  and reads either form, returning `MediaPicture{Key, AnnexB}` per picture; `n9m/annexb`
+  is the splitter and presentation clock behind its raw mode.
+- **There are no presentation timestamps** in either form. They have to be synthesized
+  from a count of pictures (NAL types 1 and 5) and the frame rate from `CONFIGMODEL`.
+  Without that, a playback stream arriving faster than real time destroys the timeline.
 - **No audio arrives**, although `AUDIOVALID` asks for it. A byte-level search of a real
   dump found 24 ADTS sync candidates in 180 KB and none of them chained to the next at the
   offset a real stream would have: they are coincidences inside compressed video.
@@ -355,7 +385,7 @@ What that means for an implementation:
 |---|---|
 | **One media task slot** per device | Any stream left open answers `ERRORCODE:26` "TASK FULL" to *every* later video request, until the DVR reboots. Tear the previous one down before asking again. |
 | The slot is **not freed instantly** | Close, wait about a second, then ask. Otherwise it is TASK FULL again. |
-| **One keyframe per media session**, live and playback alike | There is nothing to cut a second HLS segment on. The workaround is to re-create the live session every few seconds, since each new one starts with fresh SPS, PPS and an IDR; the price is a short freeze per cycle. |
+| **One keyframe per media session** on the earlier model, live and playback alike | In that capture there is nothing to cut a second HLS segment on. The workaround there is to re-create the live session every few seconds, since each new one starts with fresh SPS, PPS and an IDR; the price is a short freeze per cycle. An AD Plus 2.0 sends a key frame about every 15 pictures inside one connection, so it does not need that workaround. |
 | Playback **ignores `ENDTIME`** and runs far faster than real time | The server has to count. A clip bounded at 30 seconds by the clock arrived as 7809 pictures of real 1080p; the count is the duration times the frame rate. |
 | Counting events are sent again after a reconnect | Deduplication is mandatory, on the raw event and not on `CMDNO`. |
 | Non-JSON frames appear on the control channel | A decoder must neither crash nor treat them as an error. |
@@ -367,11 +397,12 @@ Confirmed by capture: the framing; `CONNECT` and `KEEPALIVE` and their answers; 
 and the acknowledgement echoing `CMDNO`; `CONFIGMODEL/GET` answering in `PARAMETER`;
 `REQUESTALIVEVIDEO` with a channel bitmask; `GETCALENDAR` with `RFSTORAGE:0` and
 `STREAMTYPE:1`; `QUERYFILELIST` and correlation by `SERIAL`; playback needing exact
-segment boundaries; `CREATESTREAM` and Annex-B with no wrapper; the absence of audio; one
-keyframe per session; one task slot.
+segment boundaries; `CREATESTREAM`; the absence of audio; one task slot. Confirmed on the
+earlier model: raw Annex-B with no wrapper after the handshake; one keyframe per session.
 
 Confirmed on an AD Plus 2.0: `UPDATEIOSTATUS` with `ACC.A` and `P`; `SENDALARMINFO`;
-`GETSUPPORTSERVICE`; `DEVINFOCHANGEUPLOAD`; the binary position frame; partial telemetry.
+`GETSUPPORTSERVICE`; `DEVINFOCHANGEUPLOAD`; the binary position frame; partial telemetry;
+type 0x0200 media frames with a key picture about every 15 pictures.
 Confirmed on another model: `UPDATEIOSTATUSINFO`; `DEVINFOCHANGEUPLOAD` with `WLM`.
 
 Unconfirmed: the contents of the `DISPATHERPROXYMSG` tunnel; the fields marked

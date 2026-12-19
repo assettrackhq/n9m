@@ -17,8 +17,9 @@ import (
 //	8       1     0x52 ('R')  constant
 //	9..11   3     0x00        reserved
 //	12..    N     payload     exactly N bytes; JSON for types 0x0000 and 0x1e16
-//	                          (telemetry), binary for 0x1602; a trailing '\n' is
-//	                          optional
+//	                          (telemetry), binary for 0x1602, a framed H.264
+//	                          picture for 0x0200 on the AD Plus 2.0's media
+//	                          channel; a trailing '\n' is optional
 const HeaderLen = 12
 
 // MaxPayload is the largest payload a frame can carry: the length field is a uint16.
@@ -45,6 +46,10 @@ const (
 	// FrameTypeBinary is the 40-byte binary position frame decoded by
 	// DecodeBinaryPosition, with bytes 1..2 set to 0x16 0x02.
 	FrameTypeBinary FrameType = 0x1602
+
+	// FrameTypeMedia is one framed H.264 picture on an AD Plus 2.0's media
+	// connection, with bytes 1..2 set to 0x02 0x00. Read it with MediaReader.
+	FrameTypeMedia FrameType = 0x0200
 )
 
 func (t FrameType) String() string {
@@ -55,6 +60,8 @@ func (t FrameType) String() string {
 		return "telemetry"
 	case FrameTypeBinary:
 		return "binary"
+	case FrameTypeMedia:
+		return "media"
 	}
 	return fmt.Sprintf("FrameType(0x%04x)", uint16(t))
 }
