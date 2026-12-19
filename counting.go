@@ -154,10 +154,10 @@ func parseCoordinate(name, s string, limit float64) (float64, error) {
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil {
-		return 0, fmt.Errorf("n9m: counting %s %q: %w", name, s, err)
+		return 0, fmt.Errorf("n9m: %s %q: %w", name, s, err)
 	}
 	if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > limit {
-		return 0, fmt.Errorf("n9m: counting %s %q is outside ±%g degrees", name, s, limit)
+		return 0, fmt.Errorf("n9m: %s %q is outside ±%g degrees", name, s, limit)
 	}
 	return v, nil
 }

@@ -73,12 +73,14 @@ The whole example, acknowledgements and all, is in [example_test.go](example_tes
 
 ## Two servers on one recorder
 
-A Streamax recorder is configured with two platform servers, and **positions do not come
-over N9M.** The N9M slot carries counting, video and hardware telemetry; the continuous
-GPS and ignition arrive on the second slot as JT/T 808, which is
-[assettrackhq/jt808](https://github.com/assettrackhq/jt808). A vehicle therefore has two
-identities — a `DSNO` here, an 808 device id there — and joining them is the platform's
-job. The JT/T 808 bus-dispatch extension some Streamax devices speak is an 808 dialect and
+A Streamax recorder is configured with two platform servers. On the bus recorders the
+first captures came from, **positions do not come over N9M**: the N9M slot carries
+counting, video and hardware telemetry, and the continuous GPS and ignition arrive on the
+second slot as JT/T 808, which is [assettrackhq/jt808](https://github.com/assettrackhq/jt808).
+An AD Plus 2.0 sends them over N9M as well — a binary position frame every 30 seconds,
+ignition with a position, and alarms with theirs — which `DecodeBinaryPosition`,
+`IOStatus` and `Alarm` read. Where both slots are used, a vehicle has two identities — a
+`DSNO` here, an 808 device id there — and joining them is the platform's job. The JT/T 808 bus-dispatch extension some Streamax devices speak is an 808 dialect and
 belongs in that repository too, not here.
 
 <p align="center">
@@ -123,7 +125,7 @@ The library parses bytes; it does not own the socket, so these belong to the cod
 
 | Package | What is in it |
 |---|---|
-| `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, telemetry, channel configuration, stream names, and byte-exact acknowledgements and commands. No sockets. |
+| `n9m` | Framing, the envelope and its two anomalies, the message catalogue, counting events with their deduplication fingerprint, alarms, ignition and positions (JSON and the binary frame), connect details, telemetry, channel configuration, stream names, and byte-exact acknowledgements and commands. No sockets. |
 | `n9m/annexb` | The media channel's payload: splitting raw H.264 into NAL units across read boundaries, reading their types, and synthesizing the presentation clock the protocol does not send. |
 
 <p align="center">

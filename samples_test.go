@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/assettrackhq/n9m"
@@ -94,6 +95,66 @@ func TestSamples(t *testing.T) {
 				if _, err := m.Result(); err != nil {
 					t.Fatal(err)
 				}
+			}
+		})
+	}
+}
+
+// Every AD Plus 2.0 sample classifies as the kind its name starts with, and its decoder
+// accepts it. A sample whose name matches no prefix fails, so none goes unclassified.
+func TestAdPlus2Samples(t *testing.T) {
+	prefixes := []struct {
+		prefix string
+		kind   n9m.Kind
+	}{
+		{"connect", n9m.KindConnect},
+		{"keepalive", n9m.KindKeepalive},
+		{"support-service", n9m.KindSupportService},
+		{"dev-info-change", n9m.KindDevInfoChange},
+		{"io-status", n9m.KindIOStatus},
+		{"alarm-", n9m.KindAlarm},
+		{"telemetry-", n9m.KindTelemetry},
+	}
+	files, err := filepath.Glob("testdata/adplus2/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no samples: %v", err)
+	}
+	for _, file := range files {
+		name := filepath.Base(file)
+		t.Run(name, func(t *testing.T) {
+			payload, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := n9m.Parse(bytes.TrimRight(payload, "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := n9m.KindUnknown
+			for _, p := range prefixes {
+				if strings.HasPrefix(name, p.prefix) {
+					want = p.kind
+				}
+			}
+			if want == n9m.KindUnknown || m.Kind() != want {
+				t.Fatalf("kind %s, want %s", m.Kind(), want)
+			}
+			switch want {
+			case n9m.KindConnect:
+				_, err = m.ConnectInfo()
+			case n9m.KindSupportService:
+				_, err = m.SupportService()
+			case n9m.KindDevInfoChange:
+				_, err = m.DevInfoChange()
+			case n9m.KindIOStatus:
+				_, err = m.IOStatus(nil)
+			case n9m.KindAlarm:
+				_, err = m.Alarm(nil)
+			case n9m.KindTelemetry:
+				_, err = m.Telemetry()
+			}
+			if err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
