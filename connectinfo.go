@@ -1,7 +1,9 @@
 package n9m
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -48,10 +50,11 @@ type ConnectInfo struct {
 	// carries "EXAMPLE".
 	EID string
 
-	// Plate is CARNUM, the vehicle plate, empty in the capture.
+	// Plate is CARNUM. Unconfirmed: read from the key name; empty in every capture.
 	Plate string
 
-	// ICCID is the SIM's ICCID, empty in the capture.
+	// ICCID is the SIM's ICCID. Unconfirmed: read from the key name; empty in every
+	// capture.
 	ICCID string
 
 	// NET is NET as sent. Unconfirmed: what the number means; the capture carries 2.
@@ -165,12 +168,22 @@ func (m *Message) ConnectInfo() (*ConnectInfo, error) {
 	}, nil
 }
 
+// nullParameter reports whether raw is absent or the JSON literal null.
+func nullParameter(raw json.RawMessage) bool {
+	raw = bytes.TrimSpace(raw)
+	return len(raw) == 0 || string(raw) == "null"
+}
+
 // SupportService decodes DEVEMM/GETSUPPORTSERVICE: the services the device says it
-// supports, each mapped to its value as sent. The service names and values are
-// passed through; a negative value is an error.
+// supports, each mapped to its value as sent. A missing or null PARAMETER is an
+// error. The service names and values are passed through; a negative value is an
+// error.
 func (m *Message) SupportService() (map[string]int, error) {
 	if m.Kind() != KindSupportService {
 		return nil, fmt.Errorf("n9m: %s is not a support service message", m.Kind())
+	}
+	if nullParameter(m.Parameter) {
+		return nil, errors.New("n9m: support service has no PARAMETER")
 	}
 	var services map[string]int
 	if err := json.Unmarshal(m.Parameter, &services); err != nil {
@@ -185,11 +198,14 @@ func (m *Message) SupportService() (map[string]int, error) {
 }
 
 // DevInfoChange decodes DEVEMM/DEVINFOCHANGEUPLOAD as raw PARAMETER values keyed by
-// name. The capture carries only CVSI, and what its nested fields mean is
-// unconfirmed, so nothing is interpreted.
+// name. A missing or null PARAMETER is an error. The capture carries only CVSI, and
+// what its nested fields mean is unconfirmed, so nothing is interpreted.
 func (m *Message) DevInfoChange() (map[string]json.RawMessage, error) {
 	if m.Kind() != KindDevInfoChange {
 		return nil, fmt.Errorf("n9m: %s is not a device info change", m.Kind())
+	}
+	if nullParameter(m.Parameter) {
+		return nil, errors.New("n9m: device info change has no PARAMETER")
 	}
 	var change map[string]json.RawMessage
 	if err := json.Unmarshal(m.Parameter, &change); err != nil {

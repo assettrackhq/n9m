@@ -24,7 +24,7 @@ type Telemetry struct {
 	// when the report carries no TIME and otherwise falls in MinYear..MaxYear.
 	Time time.Time
 
-	// Satellites is GPS.PLANNET, the satellites in view.
+	// Satellites is the same value as GPS.Plannet, kept for compatibility.
 	Satellites int
 
 	// Dev is DEV, the recorder's own identity. Nil when the report does not carry it.
@@ -87,7 +87,7 @@ type GPS struct {
 	Antenna int
 
 	// Plannet is PLANNET, the satellites in view. Telemetry.Satellites carries the
-	// same value.
+	// same value, kept for compatibility.
 	Plannet int
 
 	// Source is SOURCE as sent.
@@ -231,10 +231,27 @@ type Fault struct {
 	RecordFaults []int
 }
 
+// Limits on telemetry strings that have no matching limit in CONNECT.
+const (
+	maxAddrLen   = 64
+	maxIMEILen   = 32
+	maxIMSILen   = 32
+	maxIPAddrLen = 64
+)
+
 // nonNegative rejects a negative value in a telemetry field.
 func nonNegative(name string, n int64) error {
 	if n < 0 {
 		return fmt.Errorf("n9m: telemetry %s is negative: %d", name, n)
+	}
+	return nil
+}
+
+// checkTelemetryString rejects a non-empty string that is not visible ASCII within
+// limit bytes.
+func checkTelemetryString(name, value string, limit int) error {
+	if value != "" && !printable(value, limit) {
+		return fmt.Errorf("n9m: telemetry %s is not 0..%d characters of visible ASCII (%d bytes)", name, limit, len(value))
 	}
 	return nil
 }
@@ -367,6 +384,19 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 	if r.Dev != nil {
 		if err := nonNegative("DEV.DEVTYPE", int64(r.Dev.Type)); err != nil {
 			return nil, err
+		}
+		for _, c := range []struct {
+			name  string
+			value string
+			limit int
+		}{
+			{"DEV.ADDR", r.Dev.Addr, maxAddrLen},
+			{"DEV.CHIP", r.Dev.Chip, MaxDSNOLen},
+			{"DEV.DEVMODEL", r.Dev.Model, maxModelLen},
+		} {
+			if err := checkTelemetryString(c.name, c.value, c.limit); err != nil {
+				return nil, err
+			}
 		}
 		t.Dev = &DevInfo{Addr: r.Dev.Addr, Chip: r.Dev.Chip, Model: r.Dev.Model, Type: r.Dev.Type}
 	}
@@ -535,6 +565,21 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 			{"COMMUNICATION.STRENGTH", int64(c.Strength)},
 		} {
 			if err := nonNegative(n.name, n.n); err != nil {
+				return nil, err
+			}
+		}
+		for _, s := range []struct {
+			name  string
+			value string
+			limit int
+		}{
+			{"COMMUNICATION.ICCID", c.ICCID, maxICCIDLen},
+			{"COMMUNICATION.IMEI", c.IMEI, maxIMEILen},
+			{"COMMUNICATION.IMSI", c.IMSI, maxIMSILen},
+			{"COMMUNICATION.IPV4ADDR", c.IPV4Addr, maxIPAddrLen},
+			{"COMMUNICATION.IPV6ADDR", c.IPV6Addr, maxIPAddrLen},
+		} {
+			if err := checkTelemetryString(s.name, s.value, s.limit); err != nil {
 				return nil, err
 			}
 		}

@@ -193,6 +193,26 @@ func TestSupportServiceWrongKind(t *testing.T) {
 	}
 }
 
+func TestSupportServiceMissingParameter(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+	}{
+		{"absent", `{"MODULE":"DEVEMM","OPERATION":"GETSUPPORTSERVICE"}`},
+		{"null", `{"MODULE":"DEVEMM","OPERATION":"GETSUPPORTSERVICE","PARAMETER":null}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := n9m.Parse([]byte(tt.payload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if services, err := m.SupportService(); err == nil {
+				t.Errorf("accepted %v", services)
+			}
+		})
+	}
+}
+
 func TestDevInfoChangeGolden(t *testing.T) {
 	m := parseFile(t, "testdata/adplus2/dev-info-change.json")
 	if got := m.Kind(); got != n9m.KindDevInfoChange {
@@ -231,5 +251,25 @@ func TestDevInfoChangeRejectsBadInput(t *testing.T) {
 func TestDevInfoChangeWrongKind(t *testing.T) {
 	if _, err := parseFile(t, "testdata/adplus2/support-service.json").DevInfoChange(); err == nil {
 		t.Error("a support service message decoded as a device info change")
+	}
+}
+
+func TestDevInfoChangeMissingParameter(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+	}{
+		{"absent", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD"}`},
+		{"null", `{"MODULE":"DEVEMM","OPERATION":"DEVINFOCHANGEUPLOAD","PARAMETER":null}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := n9m.Parse([]byte(tt.payload))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change, err := m.DevInfoChange(); err == nil {
+				t.Errorf("accepted %v", change)
+			}
+		})
 	}
 }

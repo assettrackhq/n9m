@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -41,7 +42,11 @@ type Alarm struct {
 	// CmdNo is CMDNO, the event number echoed in the acknowledgement.
 	CmdNo int
 
-	// Start reports whether CMDTYPE is 1. Unconfirmed: the captures show CMDTYPE 1
+	// CmdType is CMDTYPE as sent. Unconfirmed: the captures show 1 then 0 for one
+	// EVTUUID; no other value has been seen.
+	CmdType int
+
+	// Start reports whether CmdType is 1. Unconfirmed: the captures show CMDTYPE 1
 	// then 0 for one EVTUUID, which reads as start then end; no other value has
 	// been seen.
 	Start bool
@@ -50,7 +55,8 @@ type Alarm struct {
 	// MinYear..MaxYear.
 	Time time.Time
 
-	// Position is P, the fix stamped on the alarm.
+	// Position is P, the fix stamped on the alarm. It is nil when P is absent or
+	// null.
 	Position *Position
 
 	// Extra holds the PARAMETER fields this decoder does not type: in the captures,
@@ -63,25 +69,25 @@ type Alarm struct {
 // Alarm decodes an alarm event. Times in P are read in loc, the zone the device's
 // own clock is set to; CURRENTTIME is epoch seconds and is not affected by loc.
 //
-// CMDNO, EVTUUID, ALARMNAME, SER, CURRENTTIME and P are required. ALARMTYPE, CMDTYPE
+// CMDNO, EVTUUID, ALARMNAME, SER and CURRENTTIME are required. ALARMTYPE, CMDTYPE
 // and CMDNO below zero are errors, EVTUUID must look like a UUID (8-4-4-4-12 hex
 // digits), ALARMNAME and SER have to be printable ASCII within their limits, and
-// CURRENTTIME must fall in MinYear..MaxYear. A position without a time is an error,
-// and a coordinate that is not finite or beyond ±90 (latitude) or ±180 (longitude)
-// is an error too.
+// CURRENTTIME must fall in MinYear..MaxYear. P is absent or null, leaving Position
+// nil, or a position object; a position without a time is an error, and a coordinate
+// that is not finite or beyond ±90 (latitude) or ±180 (longitude) is an error too.
 func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
-	if m.Module != ModuleEvem || m.Operation != OpSendAlarmInfo {
-		return nil, fmt.Errorf("n9m: %s/%s is not an alarm", m.Module, m.Operation)
+	if m.Kind() != KindAlarm {
+		return nil, fmt.Errorf("n9m: %s is not an alarm", m.Kind())
 	}
 	var p struct {
-		AlarmType   int             `json:"ALARMTYPE"`
-		AlarmName   string          `json:"ALARMNAME"`
-		Ser         string          `json:"SER"`
-		EvtUUID     string          `json:"EVTUUID"`
-		CmdNo       *int            `json:"CMDNO"`
-		CmdType     int             `json:"CMDTYPE"`
-		CurrentTime *int64          `json:"CURRENTTIME"`
-		P           json.RawMessage `json:"P"`
+		AlarmType   int              `json:"ALARMTYPE"`
+		AlarmName   string           `json:"ALARMNAME"`
+		Ser         string           `json:"SER"`
+		EvtUUID     string           `json:"EVTUUID"`
+		CmdNo       *int             `json:"CMDNO"`
+		CmdType     int              `json:"CMDTYPE"`
+		CurrentTime *int64           `json:"CURRENTTIME"`
+		P           *json.RawMessage `json:"P"`
 	}
 	if err := json.Unmarshal(m.Parameter, &p); err != nil {
 		return nil, fmt.Errorf("n9m: decode alarm: %w", err)
@@ -98,9 +104,6 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 	if p.CurrentTime == nil {
 		return nil, errors.New("n9m: alarm has no CURRENTTIME")
 	}
-	if len(p.P) == 0 || string(p.P) == "null" {
-		return nil, errors.New("n9m: alarm has no P")
-	}
 	for _, c := range []struct {
 		name string
 		n    int
@@ -109,7 +112,9 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 			return nil, fmt.Errorf("n9m: alarm %s is negative: %d", c.name, c.n)
 		}
 	}
-	if !printableText(p.AlarmName, MaxAlarmNameLen) {
+	// printable excludes space, but ALARMNAME is a display name ("Truck GPS
+	// Alarm" in the captures), so map spaces to a visible byte for the check.
+	if !printable(strings.ReplaceAll(p.AlarmName, " ", "_"), MaxAlarmNameLen) {
 		return nil, fmt.Errorf("n9m: alarm ALARMNAME is not 1..%d characters of printable ASCII (%d bytes)", MaxAlarmNameLen, len(p.AlarmName))
 	}
 	if !printable(p.Ser, MaxAlarmSourceLen) {
@@ -124,9 +129,12 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 	if *p.CurrentTime < first || *p.CurrentTime >= past {
 		return nil, fmt.Errorf("n9m: alarm CURRENTTIME %d outside the years %d..%d", *p.CurrentTime, MinYear, MaxYear)
 	}
-	pos, err := decodePosition(p.P, loc)
-	if err != nil {
-		return nil, err
+	var pos *Position
+	if p.P != nil {
+		var err error
+		if pos, err = decodePosition(*p.P, loc); err != nil {
+			return nil, err
+		}
 	}
 
 	a := &Alarm{
@@ -135,6 +143,7 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 		Source:   p.Ser,
 		UUID:     p.EvtUUID,
 		CmdNo:    *p.CmdNo,
+		CmdType:  p.CmdType,
 		Start:    p.CmdType == 1,
 		Time:     time.Unix(*p.CurrentTime, 0).UTC(),
 		Position: pos,
@@ -155,21 +164,6 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 		a.Extra[k] = v
 	}
 	return a, nil
-}
-
-// printableText reports whether s is 1..limit bytes of printable ASCII: visible
-// ASCII or space. printable excludes space because identifiers cannot carry one,
-// but ALARMNAME is a display name ("Truck GPS Alarm" in the captures).
-func printableText(s string, limit int) bool {
-	if s == "" || len(s) > limit {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < 0x20 || s[i] > 0x7e {
-			return false
-		}
-	}
-	return true
 }
 
 // validUUID reports whether s has the 8-4-4-4-12 hyphenated shape of a UUID with

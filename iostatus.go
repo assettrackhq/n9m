@@ -12,17 +12,17 @@ type IOStatus struct {
 	// Ignition is ACC.A != 0. It is nil when PARAMETER has no ACC.
 	Ignition *bool
 
-	// Position is P. It is nil when PARAMETER has no P.
+	// Position is P. It is nil when PARAMETER has no P or P is null.
 	Position *Position
 }
 
 // IOStatus decodes an input status report. Times in P are read in loc, the zone the
 // device's own clock is set to.
 //
-// ACC is absent or an object with A; P is absent or a position object, whose
-// coordinates and time are validated as in Counting. Unconfirmed: the earlier
-// UPDATEIOSTATUSINFO reference looked for ACC and then PARAMETER.A; no capture of that
-// operation carries it.
+// ACC is absent or null, or an object with A; P is absent or null, or a position
+// object, whose coordinates and time are validated as in Counting. Unconfirmed: the
+// earlier UPDATEIOSTATUSINFO reference looked for ACC and then PARAMETER.A; no
+// capture of that operation carries it.
 func (m *Message) IOStatus(loc *time.Location) (*IOStatus, error) {
 	if m.Kind() != KindIOStatus {
 		return nil, fmt.Errorf("n9m: %s is not an IO status report", m.Kind())

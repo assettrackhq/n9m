@@ -56,6 +56,24 @@ func TestParseFrame(t *testing.T) {
 	}
 }
 
+func TestParseFrameIgnoresType(t *testing.T) {
+	frame, err := n9m.AppendFrame(nil, []byte(`{"TASKID":"1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame[1], frame[2] = 0x1e, 0x16
+	payload, n, err := n9m.ParseFrame(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(payload) != `{"TASKID":"1"}` {
+		t.Errorf("payload %q", payload)
+	}
+	if n != len(frame) {
+		t.Errorf("consumed %d, want %d", n, len(frame))
+	}
+}
+
 func TestParseFrameTwoInOneBuffer(t *testing.T) {
 	buf, err := n9m.AppendFrame(nil, []byte("{}"))
 	if err != nil {

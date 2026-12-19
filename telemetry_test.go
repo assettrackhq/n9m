@@ -352,6 +352,41 @@ func TestTelemetryRejectsBadValues(t *testing.T) {
 	}
 }
 
+func TestTelemetryRejectsBadStrings(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+	}{
+		{"DEV ADDR with space", `{"TASKID":"1","DEV":{"ADDR":"some where"}}`},
+		{"DEV ADDR too long", `{"TASKID":"1","DEV":{"ADDR":"` + strings.Repeat("A", 65) + `"}}`},
+		{"DEV CHIP with newline", `{"TASKID":"1","DEV":{"CHIP":"00D2\n000001"}}`},
+		{"DEV CHIP too long", `{"TASKID":"1","DEV":{"CHIP":"` + strings.Repeat("A", n9m.MaxDSNOLen+1) + `"}}`},
+		{"DEV DEVMODEL non-ASCII", `{"TASKID":"1","DEV":{"DEVMODEL":"ADPLUS2.0-\u00e9"}}`},
+		{"DEV DEVMODEL too long", `{"TASKID":"1","DEV":{"DEVMODEL":"` + strings.Repeat("A", 65) + `"}}`},
+		{"SIM ICCID with escape", `{"TASKID":"1","COMMUNICATION":[{"ICCID":"8986\u001b"}]}`},
+		{"SIM ICCID too long", `{"TASKID":"1","COMMUNICATION":[{"ICCID":"` + strings.Repeat("A", 33) + `"}]}`},
+		{"SIM IMEI with NUL", `{"TASKID":"1","COMMUNICATION":[{"IMEI":"123\u0000456"}]}`},
+		{"SIM IMEI too long", `{"TASKID":"1","COMMUNICATION":[{"IMEI":"` + strings.Repeat("A", 33) + `"}]}`},
+		{"SIM IMSI with space", `{"TASKID":"1","COMMUNICATION":[{"IMSI":"123 456"}]}`},
+		{"SIM IMSI too long", `{"TASKID":"1","COMMUNICATION":[{"IMSI":"` + strings.Repeat("A", 33) + `"}]}`},
+		{"SIM IPV4ADDR with newline", `{"TASKID":"1","COMMUNICATION":[{"IPV4ADDR":"10.0.0.1\n"}]}`},
+		{"SIM IPV4ADDR too long", `{"TASKID":"1","COMMUNICATION":[{"IPV4ADDR":"` + strings.Repeat("A", 65) + `"}]}`},
+		{"SIM IPV6ADDR with space", `{"TASKID":"1","COMMUNICATION":[{"IPV6ADDR":":: 1"}]}`},
+		{"SIM IPV6ADDR too long", `{"TASKID":"1","COMMUNICATION":[{"IPV6ADDR":"` + strings.Repeat("A", 65) + `"}]}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := parsePayload(t, tt.payload)
+			tm, err := m.Telemetry()
+			if err == nil {
+				t.Fatalf("accepted %+v", tm)
+			}
+			if !strings.HasPrefix(err.Error(), "n9m: ") {
+				t.Errorf("error %q is not prefixed n9m: ", err)
+			}
+		})
+	}
+}
+
 // A negative temperature is a reading, not a counter; the maps keep it as sent.
 func TestTelemetryKeepsSignedMeasurements(t *testing.T) {
 	m := parsePayload(t, `{"TASKID":"1","TEMP":{"RTC":-3700},"VOLTAGE":{"MAIN":1240}}`)

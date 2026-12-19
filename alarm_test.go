@@ -16,13 +16,14 @@ func TestAlarmSamples(t *testing.T) {
 	for _, tt := range []struct {
 		file     string
 		cmdNo    int
+		cmdType  int
 		start    bool
 		epoch    int64
 		lat, lon float64
 		valid    bool
 	}{
-		{"testdata/adplus2/alarm-1.json", 248774657, true, 1739870205, 0, 0, false},
-		{"testdata/adplus2/alarm-2.json", 248774658, false, 1739870462, -33.918861, 18.423300, true},
+		{"testdata/adplus2/alarm-1.json", 248774657, 1, true, 1739870205, 0, 0, false},
+		{"testdata/adplus2/alarm-2.json", 248774658, 0, false, 1739870462, -33.918861, 18.423300, true},
 	} {
 		t.Run(tt.file, func(t *testing.T) {
 			a, err := parseFile(t, tt.file).Alarm(zone)
@@ -43,6 +44,9 @@ func TestAlarmSamples(t *testing.T) {
 			}
 			if a.CmdNo != tt.cmdNo {
 				t.Errorf("cmdno %d, want %d", a.CmdNo, tt.cmdNo)
+			}
+			if a.CmdType != tt.cmdType {
+				t.Errorf("cmdtype %d, want %d", a.CmdType, tt.cmdType)
 			}
 			if a.Start != tt.start {
 				t.Errorf("start %v, want %v", a.Start, tt.start)
@@ -153,8 +157,6 @@ func TestAlarmBounds(t *testing.T) {
 		{"missing cmdno", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
 		{"non-integer cmdno", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1.5,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
 		{"cmdno past int64", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1e30,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
-		{"missing position", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205}`},
-		{"null position", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":null}`},
 		{"position without time", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"V":1,"W":"0"}}`},
 		{"NaN latitude", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"NaN"}}`},
 		{"latitude past pole", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"90.1"}}`},
@@ -163,6 +165,45 @@ func TestAlarmBounds(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if a, err := alarmFrom(t, tt.parameter); err == nil {
 				t.Errorf("accepted %+v", a)
+			}
+		})
+	}
+}
+
+func TestAlarmAbsentPosition(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		parameter string
+	}{
+		{"missing", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205}`},
+		{"null", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":null}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			a, err := alarmFrom(t, tt.parameter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.Position != nil {
+				t.Errorf("position %+v, want nil", a.Position)
+			}
+		})
+	}
+}
+
+func TestAlarmCmdType(t *testing.T) {
+	for _, cmdType := range []int{0, 1, 2, 257} {
+		t.Run(fmt.Sprint(cmdType), func(t *testing.T) {
+			parameter := fmt.Sprintf(`{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM",`+
+				`"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":%d,"CURRENTTIME":1739870205}`, cmdType)
+			a, err := alarmFrom(t, parameter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.CmdType != cmdType {
+				t.Errorf("CmdType %d, want %d", a.CmdType, cmdType)
+			}
+			if a.Start != (cmdType == 1) {
+				t.Errorf("Start %v for CMDTYPE %d", a.Start, cmdType)
 			}
 		})
 	}

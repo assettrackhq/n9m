@@ -76,6 +76,14 @@ func TestIOStatusAbsentParts(t *testing.T) {
 	if s.Position == nil {
 		t.Fatal("no position")
 	}
+
+	s, err = ioStatusPayload(t, `{"P":null}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Position != nil {
+		t.Errorf("position decoded from a null P: %+v", s.Position)
+	}
 }
 
 func TestIOStatusEarlierOperation(t *testing.T) {
