@@ -1,6 +1,8 @@
 package n9m_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,5 +128,144 @@ func TestIOStatusRejectsBadInput(t *testing.T) {
 func TestIOStatusWrongKind(t *testing.T) {
 	if _, err := parseFile(t, "testdata/adplus2/keepalive.json").IOStatus(time.UTC); err == nil {
 		t.Error("a keepalive decoded as an IO status report")
+	}
+}
+
+func TestIOStatusInfoGolden(t *testing.T) {
+	m := parseFile(t, "testdata/mdvr/io-status-info.json")
+	if got := m.Kind(); got != n9m.KindIOStatus {
+		t.Fatalf("kind %s, want %s", got, n9m.KindIOStatus)
+	}
+	s, err := m.IOStatus(time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Ignition != nil || s.Position != nil {
+		t.Errorf("AD Plus 2.0 fields set: %+v", s)
+	}
+	want := []n9m.Input{
+		{No: 1, Name: "Sensor1", Short: "S1", State: 1, Value: 19},
+		{No: 2, Name: "Sensor2", Short: "S2", State: 1, Value: 20},
+		{No: 3, Name: "Sensor3", Short: "S3", State: 0, Value: 0},
+	}
+	if len(s.Inputs) != len(want) {
+		t.Fatalf("inputs %+v, want %+v", s.Inputs, want)
+	}
+	for i := range want {
+		if s.Inputs[i] != want[i] {
+			t.Errorf("input %d is %+v, want %+v", i, s.Inputs[i], want[i])
+		}
+	}
+	if s.Serial == nil || *s.Serial != 93 {
+		t.Errorf("serial %v, want 93", s.Serial)
+	}
+	if s.Real == nil || *s.Real != 0 {
+		t.Errorf("real %v, want 0", s.Real)
+	}
+	if want := time.Unix(1797698677, 0).UTC(); !s.Time.Equal(want) {
+		t.Errorf("time %s, want %s", s.Time, want)
+	}
+}
+
+func ioStatusInfoPayload(t *testing.T, parameter string) (*n9m.IOStatus, error) {
+	t.Helper()
+	m, err := n9m.Parse([]byte(`{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUSINFO","PARAMETER":` + parameter + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m.IOStatus(time.UTC)
+}
+
+func TestIOStatusInfoAbsentFields(t *testing.T) {
+	s, err := ioStatusInfoPayload(t, `{"IO":[]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Inputs) != 0 || s.Serial != nil || s.Real != nil || !s.Time.IsZero() {
+		t.Errorf("empty info decoded to %+v", s)
+	}
+
+	s, err = ioStatusPayload(t, `{"ACC":{"A":1}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Inputs != nil || s.Serial != nil || s.Real != nil || !s.Time.IsZero() {
+		t.Errorf("AD Plus 2.0 status carries info fields: %+v", s)
+	}
+}
+
+func TestIOStatusInfoAcceptsUTF8NameAndLimits(t *testing.T) {
+	s, err := ioStatusInfoPayload(t, `{"IO":[{"SNO":1,"NAME":"传感器","NSER":"S1","S":1,"U":0}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Inputs) != 1 || s.Inputs[0].Name != "传感器" {
+		t.Errorf("inputs %+v", s.Inputs)
+	}
+
+	parameter := `{"IO":[{"SNO":64,"NAME":"` + strings.Repeat("A", n9m.MaxInputNameLen) +
+		`","NSER":"` + strings.Repeat("S", n9m.MaxInputShortLen) + `","S":1,"U":1}]}`
+	if _, err := ioStatusInfoPayload(t, parameter); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestIOStatusInfoTimeBounds(t *testing.T) {
+	first := time.Date(n9m.MinYear, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+	past := time.Date(n9m.MaxYear+1, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+	for _, tt := range []struct {
+		name string
+		time string
+		ok   bool
+	}{
+		{"first second", fmt.Sprint(first), true},
+		{"last second", fmt.Sprint(past - 1), true},
+		{"zero", "0", false},
+		{"negative", "-1", false},
+		{"before MinYear", fmt.Sprint(first - 1), false},
+		{"after MaxYear", fmt.Sprint(past), false},
+		{"max int64", "9223372036854775807", false},
+		{"fraction", fmt.Sprintf("%d.5", first), false},
+		{"string", fmt.Sprintf("%q", fmt.Sprint(first)), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := ioStatusInfoPayload(t, `{"TIMESTAMP":`+tt.time+`}`)
+			if (err == nil) != tt.ok {
+				t.Errorf("TIMESTAMP %s: %+v, %v; want ok %v", tt.time, s, err, tt.ok)
+			}
+		})
+	}
+}
+
+func TestIOStatusInfoRejectsBadInput(t *testing.T) {
+	for _, tt := range []struct{ name, parameter string }{
+		{"IO not an array", `{"IO":{}}`},
+		{"missing SNO", `{"IO":[{"NAME":"Sensor","NSER":"S1"}]}`},
+		{"SNO zero", `{"IO":[{"SNO":0,"NAME":"Sensor","NSER":"S1"}]}`},
+		{"SNO 65", `{"IO":[{"SNO":65,"NAME":"Sensor","NSER":"S1"}]}`},
+		{"SNO negative", `{"IO":[{"SNO":-1,"NAME":"Sensor","NSER":"S1"}]}`},
+		{"SNO fraction", `{"IO":[{"SNO":1.5,"NAME":"Sensor","NSER":"S1"}]}`},
+		{"missing NAME", `{"IO":[{"SNO":1,"NSER":"S1"}]}`},
+		{"NAME newline", `{"IO":[{"SNO":1,"NAME":"Sen\nsor","NSER":"S1"}]}`},
+		{"NAME NUL", `{"IO":[{"SNO":1,"NAME":"Sen\u0000sor","NSER":"S1"}]}`},
+		{"NAME too long", `{"IO":[{"SNO":1,"NAME":"` + strings.Repeat("A", n9m.MaxInputNameLen+1) + `","NSER":"S1"}]}`},
+		{"missing NSER", `{"IO":[{"SNO":1,"NAME":"Sensor"}]}`},
+		{"NSER space", `{"IO":[{"SNO":1,"NAME":"Sensor","NSER":"S 1"}]}`},
+		{"NSER escape", `{"IO":[{"SNO":1,"NAME":"Sensor","NSER":"\u001b[2J"}]}`},
+		{"NSER too long", `{"IO":[{"SNO":1,"NAME":"Sensor","NSER":"` + strings.Repeat("S", n9m.MaxInputShortLen+1) + `"}]}`},
+		{"negative S", `{"IO":[{"SNO":1,"NAME":"Sensor","NSER":"S1","S":-1}]}`},
+		{"negative U", `{"IO":[{"SNO":1,"NAME":"Sensor","NSER":"S1","U":-1}]}`},
+		{"negative SERIAL", `{"SERIAL":-1}`},
+		{"negative REAL", `{"REAL":-1}`},
+		{"fraction SERIAL", `{"SERIAL":1.5}`},
+		{"TIMESTAMP out of window", `{"TIMESTAMP":0}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if s, err := ioStatusInfoPayload(t, tt.parameter); err == nil {
+				t.Errorf("accepted %+v", s)
+			} else if !strings.HasPrefix(err.Error(), "n9m: ") {
+				t.Errorf("error %q is not prefixed n9m: ", err)
+			}
+		})
 	}
 }

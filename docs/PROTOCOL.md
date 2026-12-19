@@ -244,6 +244,22 @@ is UTC or the local clock written as epoch seconds; what an alarm expects in ret
   Only the outer envelope is known: `PARAMETER.A` (direction), `DT` (type), `L` (length),
   `M` (multiplex id). The firmware's spelling of "dispatcher" is part of the protocol.
 
+### Another model
+
+A second Streamax recorder model sends two shapes the AD Plus 2.0 does not; the
+samples are under `testdata/mdvr`, with identifiers replaced.
+
+- `DEVEMM / UPDATEIOSTATUSINFO` is an input report. `PARAMETER.IO[]` carries `SNO`
+  (1..64), `NAME` (display text), `NSER` (short identifier), `S` and `U`, beside
+  `SERIAL`, `REAL` and `TIMESTAMP` (epoch seconds). Unconfirmed: what the input
+  `S` and `U`, `SERIAL` and `REAL` mean, and whether `TIMESTAMP` is UTC or the
+  device's local clock. The recorder did not resend a serial it had not had
+  answered, so no answer is sent; unconfirmed whether one is expected.
+- `DEVEMM / DEVINFOCHANGEUPLOAD` can carry a `WLM` block: `ICCID`, `IMEI`, `IMSI`,
+  `IP`, `NN` (interface), `RSSI`, `NT` (network type), `NM` (network mode), `SIMS`,
+  `EN`, `MN`, `MS` and `BHS`. A sample taken right before the recorder reset its
+  socket carries an empty `IP`. Unconfirmed: what the numeric fields mean.
+
 ## Server commands
 
 Every command goes in the same frame.

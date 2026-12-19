@@ -159,3 +159,65 @@ func TestAdPlus2Samples(t *testing.T) {
 		})
 	}
 }
+
+// The other model's samples under testdata/mdvr classify as the kind their names
+// start with, and the decoders for those kinds accept them.
+func TestMdvrSamples(t *testing.T) {
+	prefixes := []struct {
+		prefix string
+		kind   n9m.Kind
+	}{
+		{"io-status-info", n9m.KindIOStatus},
+		{"dev-info-change", n9m.KindDevInfoChange},
+	}
+	files, err := filepath.Glob("testdata/mdvr/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no samples: %v", err)
+	}
+	for _, file := range files {
+		name := filepath.Base(file)
+		t.Run(name, func(t *testing.T) {
+			payload, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := n9m.Parse(bytes.TrimRight(payload, "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := n9m.KindUnknown
+			for _, p := range prefixes {
+				if strings.HasPrefix(name, p.prefix) {
+					want = p.kind
+				}
+			}
+			if want == n9m.KindUnknown || m.Kind() != want {
+				t.Fatalf("kind %s, want %s", m.Kind(), want)
+			}
+			switch want {
+			case n9m.KindIOStatus:
+				status, err := m.IOStatus(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(status.Inputs) == 0 {
+					t.Error("no inputs")
+				}
+				if status.Time.IsZero() {
+					t.Error("no time")
+				}
+			case n9m.KindDevInfoChange:
+				if _, err := m.DevInfoChange(); err != nil {
+					t.Fatal(err)
+				}
+				modem, err := m.Modem()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(name, "-wlm") && modem == nil {
+					t.Error("no modem")
+				}
+			}
+		})
+	}
+}
