@@ -3,6 +3,7 @@ package n9m
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 )
 
@@ -24,6 +25,36 @@ const (
 	markerByte = 0x08
 	typeByte   = 0x52
 )
+
+// FrameType is the payload type held in header bytes 1..2 as a big-endian uint16.
+type FrameType uint16
+
+// Frame types observed in header bytes 1..2.
+const (
+	// FrameTypeJSON is a JSON message. Every frame in the captures except the binary
+	// position frames carries it.
+	FrameTypeJSON FrameType = 0x0000
+
+	// FrameTypeTelemetry has been observed on telemetry frames, with bytes 1..2 set
+	// to 0x1e 0x16.
+	FrameTypeTelemetry FrameType = 0x1e16
+
+	// FrameTypeBinary is the 40-byte binary position frame decoded by
+	// DecodeBinaryPosition, with bytes 1..2 set to 0x16 0x02.
+	FrameTypeBinary FrameType = 0x1602
+)
+
+func (t FrameType) String() string {
+	switch t {
+	case FrameTypeJSON:
+		return "json"
+	case FrameTypeTelemetry:
+		return "telemetry"
+	case FrameTypeBinary:
+		return "binary"
+	}
+	return fmt.Sprintf("FrameType(0x%04x)", uint16(t))
+}
 
 var (
 	// ErrShortFrame means the buffer holds less than one whole frame. Read more and
@@ -78,6 +109,16 @@ type FrameReader struct {
 // NewFrameReader wraps r. Give it a *bufio.Reader if r is a bare connection.
 func NewFrameReader(r io.Reader) *FrameReader {
 	return &FrameReader{r: r}
+}
+
+// Header returns the 12-byte header of the last frame Next read, with the payload that
+// followed it. It aliases the reader's own header and is overwritten by the next call to
+// Next; copy it to keep it. Before the first call it is all zeroes.
+func (fr *FrameReader) Header() []byte { return fr.header[:] }
+
+// Type returns the frame type from bytes 1..2 of the last header Next read.
+func (fr *FrameReader) Type() FrameType {
+	return FrameType(binary.BigEndian.Uint16(fr.header[1:3]))
 }
 
 // Next returns the next frame's payload. It aliases the reader's buffer and stays
