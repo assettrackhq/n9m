@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // The longest ALARMNAME and SER an alarm may carry. ALARMNAME is a display name,
@@ -112,10 +113,11 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 			return nil, fmt.Errorf("n9m: alarm %s is negative: %d", c.name, c.n)
 		}
 	}
-	// printable excludes space, but ALARMNAME is a display name ("Truck GPS
-	// Alarm" in the captures), so map spaces to a visible byte for the check.
-	if !printable(strings.ReplaceAll(p.AlarmName, " ", "_"), MaxAlarmNameLen) {
-		return nil, fmt.Errorf("n9m: alarm ALARMNAME is not 1..%d characters of printable ASCII (%d bytes)", MaxAlarmNameLen, len(p.AlarmName))
+	// ALARMNAME is a display name ("Truck GPS Alarm" in the captures) and firmware
+	// set to another language writes it in that language, so any UTF-8 without
+	// control characters passes.
+	if !displayText(p.AlarmName, MaxAlarmNameLen) {
+		return nil, fmt.Errorf("n9m: alarm ALARMNAME is not 1..%d bytes of UTF-8 text (%d bytes)", MaxAlarmNameLen, len(p.AlarmName))
 	}
 	if !printable(p.Ser, MaxAlarmSourceLen) {
 		return nil, fmt.Errorf("n9m: alarm SER is not 1..%d characters of visible ASCII (%d bytes)", MaxAlarmSourceLen, len(p.Ser))
@@ -212,4 +214,18 @@ func AckAlarm(session string, cmdNo int) []byte {
 			CmdNo      int    `json:"CMDNO"`
 		}{CmdNo: cmdNo},
 	})
+}
+
+// displayText reports whether s is 1..limit bytes of valid UTF-8 with no control
+// characters, so it cannot carry a line break or an escape sequence into a log.
+func displayText(s string, limit int) bool {
+	if len(s) == 0 || len(s) > limit || !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }

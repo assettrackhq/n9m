@@ -154,7 +154,7 @@ const (
 	// KindFileList is the answer to QueryFileList, correlated by RESPONSE.SERIAL.
 	KindFileList
 
-	// KindIOStatus reports the digital inputs. Unconfirmed: no capture of its fields.
+	// KindIOStatus reports ignition (ACC.A) and a position; read it with IOStatus.
 	KindIOStatus
 
 	// KindProxy is a message tunnelled through the device from something behind it.

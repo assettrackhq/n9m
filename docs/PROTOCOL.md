@@ -44,10 +44,13 @@ two ports:
 A third port is the N9M media channel. The device dials it itself, at the address the
 server put in the command.
 
-The consequence worth planning for: **positions do not come over N9M.** Counting events
-carry their own fix at the moment the door opened, and everything else needs the 808
-channel. A vehicle is therefore identified by two different keys — `DSNO` here, the
-terminal number there — and a platform has to join them.
+Whether positions come over N9M depends on the device. On the bus recorders the first
+captures came from they do not: counting events carry their own fix at the moment the door
+opened, and everything else needs the 808 channel. An AD Plus 2.0 does send them over N9M,
+in three places: a binary position frame every 30 seconds, `DEVEMM / UPDATEIOSTATUS` with
+ignition and a position, and the position on every alarm (see "AD Plus 2.0" below). Where
+both servers are set up, a vehicle is identified by two keys — `DSNO` here, the terminal
+number there — and a platform has to join them.
 
 ## Framing
 
@@ -193,6 +196,8 @@ raw `PARAMETER` instead; `CountingEvent.Fingerprint` does that.
 | `COMMUNICATION[]` | `NO`, `EN`, `ICCID` |
 
 **There is no position in telemetry**, only a satellite count. It is a health report.
+Reports from an AD Plus 2.0 are partial: a block appears only when it changed, and a report
+can carry nothing but `DEV` and one block.
 
 ### Answers to the server's commands
 
@@ -203,12 +208,38 @@ raw `PARAMETER` instead; `CountingEvent.Fingerprint` does that.
   Success is not really confirmed by the answer: it is confirmed by the device opening the
   media connection.
 
+### AD Plus 2.0
+
+Captured from an AD Plus 2.0 (`DEVNAME` `ADPLUS2.0-STANDARD`, `PRO` `1.0.6`) on its
+second server slot; the samples are under `testdata/adplus2`, with identifiers and
+coordinates replaced.
+
+- After `CONNECT` the device sends `DEVEMM / GETSUPPORTSERVICE` twice, once without
+  `SESSION` and once with it, then `DEVEMM / DEVINFOCHANGEUPLOAD`.
+- `DEVEMM / UPDATEIOSTATUS` (no `INFO`) carries `ACC.A`, the ignition, and a position `P`.
+- `EVEM / SENDALARMINFO` is an alarm: `ALARMTYPE`, `ALARMNAME`, `SER`, an `EVTUUID` shared
+  by its start (`CMDTYPE` 1) and end (`CMDTYPE` 0), `CMDNO`, `CURRENTTIME` and a position.
+  No capture shows the server's answer, so `AckAlarm` is modelled on the counting one.
+- A position `P` is `W` latitude and `J` longitude as strings, `T` the local clock, `S`
+  speed, `C` heading, `H` altitude and `V` 0 for a fix. A device without a fix sent `V` 1
+  and 0,0.
+- Every 30 seconds a 40-byte binary frame with header bytes 1..2 `0x16 0x02` carries the
+  position: longitude and latitude as big-endian uint32 millionths of a degree with the
+  sign in bit 31, then heading and altitude matching `C` and `H` of the JSON position of
+  the same moment, then the local time as 14 ASCII digits. Telemetry frames carry
+  `0x1e 0x16` in those bytes, and every other JSON frame zeroes.
+- The device also opens a second connection to the same port every 30 seconds and closes
+  it without sending anything.
+
+Unconfirmed: the units of `S`, `C` and `H` (heading looks like hundredths of a degree,
+altitude like metres); the byte at offset 2 of the binary frame; whether `CURRENTTIME`
+is UTC or the local clock written as epoch seconds; what an alarm expects in return.
+
 ### Unconfirmed
 
 - `UPDATEIOSTATUSINFO` for ignition. The reference's branch was written from flespi's
   documentation rather than a capture, looking for `PARAMETER.ACC` and then `PARAMETER.A`.
-  In practice ignition is taken from the 808 channel.
-- A continuous GPS message over N9M. flespi implies one exists; no field names are known.
+  An AD Plus 2.0 sends `UPDATEIOSTATUS` with `ACC.A` instead.
 - `DEVEMM / DISPATHERPROXYMSG`, a remote-configuration tunnel the vendor's own cloud uses.
   Only the outer envelope is known: `PARAMETER.A` (direction), `DT` (type), `L` (length),
   `M` (multiplex id). The firmware's spelling of "dispatcher" is part of the protocol.
@@ -323,7 +354,10 @@ and the acknowledgement echoing `CMDNO`; `CONFIGMODEL/GET` answering in `PARAMET
 segment boundaries; `CREATESTREAM` and Annex-B with no wrapper; the absence of audio; one
 keyframe per session; one task slot.
 
-Unconfirmed: ignition through `UPDATEIOSTATUSINFO`; continuous GPS over N9M; the contents
+Confirmed on an AD Plus 2.0: `UPDATEIOSTATUS` with `ACC.A` and `P`; `SENDALARMINFO`;
+`GETSUPPORTSERVICE`; `DEVINFOCHANGEUPLOAD`; the binary position frame; partial telemetry.
+
+Unconfirmed: ignition through `UPDATEIOSTATUSINFO`; the contents
 of the `DISPATHERPROXYMSG` tunnel; how `CHANNEL` is encoded for playback; the scale of
 `TEMP` and `VOLTAGE`; the code tables for `FAULT.TYPE` and `ERRORCODE` beyond `0`, `6` and
 `26`; the full `PARAMETER` set per model; whether a real stop command for live view

@@ -1,6 +1,7 @@
 package n9m_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -252,7 +253,7 @@ func TestAlarmStrings(t *testing.T) {
 		{"name newline", "ALARMNAME", `"Truck\nAlarm"`, false},
 		{"name NUL", "ALARMNAME", `"Truck\u0000Alarm"`, false},
 		{"name DEL", "ALARMNAME", `"Truck\u007fAlarm"`, false},
-		{"name non-ASCII", "ALARMNAME", `"Truck \u00e9"`, false},
+		{"name non-ASCII", "ALARMNAME", `"Truck \u00e9"`, true},
 		{"source", "SER", `"GPS_ALARM"`, true},
 		{"source longest", "SER", `"` + strings.Repeat("A", n9m.MaxAlarmSourceLen) + `"`, true},
 		{"source too long", "SER", `"` + strings.Repeat("A", n9m.MaxAlarmSourceLen+1) + `"`, false},
@@ -334,4 +335,28 @@ func TestAckAlarm(t *testing.T) {
 	if _, err := n9m.Parse([]byte(got)); err != nil {
 		t.Errorf("a session that looks like JSON broke the answer: %v", err)
 	}
+}
+
+func TestAlarmNameAcceptsUTF8RejectsControl(t *testing.T) {
+	for name, ok := range map[string]bool{
+		"Truck GPS Alarm": true,
+		"GPS报警":           true,
+		"line\nbreak":     false,
+		"esc\x1b[31m":     false,
+		"":                false,
+	} {
+		raw := `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":` + jsonString(name) + `,"ALARMTYPE":105,"SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205}}`
+		m, err := n9m.Parse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Alarm(nil); (err == nil) != ok {
+			t.Errorf("%q: err %v, want ok=%v", name, err, ok)
+		}
+	}
+}
+
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }
