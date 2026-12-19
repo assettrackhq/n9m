@@ -14,6 +14,7 @@ const (
 	ModuleMediaStream = "MEDIASTREAMMODEL" // live view and playback
 	ModuleStorm       = "STORM"            // recordings on the disk: calendar, file list
 	ModuleConfig      = "CONFIGMODEL"      // device configuration
+	ModuleEvem        = "EVEM"             // events: alarms
 )
 
 // Operations seen on the wire.
@@ -33,9 +34,23 @@ const (
 	// part of the protocol.
 	OpDispatcherProxyMsg = "DISPATHERPROXYMSG"
 
-	// OpUpdateIOStatusInfo carries the state of the digital inputs, ignition among
-	// them. Unconfirmed: the field names inside PARAMETER have not been captured.
+	// OpUpdateIOStatusInfo is the spelling an earlier reference used for the input
+	// report. No capture carries it; an AD Plus 2.0 sends OpUpdateIOStatus.
 	OpUpdateIOStatusInfo = "UPDATEIOSTATUSINFO"
+
+	// OpUpdateIOStatus carries ignition (ACC) and a position (P). Captured from an
+	// AD Plus 2.0.
+	OpUpdateIOStatus = "UPDATEIOSTATUS"
+
+	// OpSendAlarmInfo is an alarm: its type, name, event UUID and a position.
+	OpSendAlarmInfo = "SENDALARMINFO"
+
+	// OpGetSupportService is the device listing the services it supports, sent after
+	// CONNECT, once without SESSION and once with it.
+	OpGetSupportService = "GETSUPPORTSERVICE"
+
+	// OpDevInfoChangeUpload reports a change to the device's own information.
+	OpDevInfoChangeUpload = "DEVINFOCHANGEUPLOAD"
 )
 
 // Error codes a device returns in RESPONSE.ERRORCODE. Only these three have been
@@ -146,20 +161,32 @@ const (
 	// Only the envelope is understood: PARAMETER.A is the direction, DT the type, L
 	// the length and M a multiplex id.
 	KindProxy
+
+	// KindAlarm is EVEM / SENDALARMINFO.
+	KindAlarm
+
+	// KindSupportService is DEVEMM / GETSUPPORTSERVICE.
+	KindSupportService
+
+	// KindDevInfoChange is DEVEMM / DEVINFOCHANGEUPLOAD.
+	KindDevInfoChange
 )
 
 var kindNames = [...]string{
-	KindUnknown:       "unknown",
-	KindConnect:       "connect",
-	KindKeepalive:     "keepalive",
-	KindCreateStream:  "create-stream",
-	KindCounting:      "counting",
-	KindTelemetry:     "telemetry",
-	KindChannelConfig: "channel-config",
-	KindCommandResult: "command-result",
-	KindFileList:      "file-list",
-	KindIOStatus:      "io-status",
-	KindProxy:         "proxy",
+	KindUnknown:        "unknown",
+	KindConnect:        "connect",
+	KindKeepalive:      "keepalive",
+	KindCreateStream:   "create-stream",
+	KindCounting:       "counting",
+	KindTelemetry:      "telemetry",
+	KindChannelConfig:  "channel-config",
+	KindCommandResult:  "command-result",
+	KindFileList:       "file-list",
+	KindIOStatus:       "io-status",
+	KindProxy:          "proxy",
+	KindAlarm:          "alarm",
+	KindSupportService: "support-service",
+	KindDevInfoChange:  "dev-info-change",
 }
 
 func (k Kind) String() string {
@@ -178,7 +205,7 @@ func (m *Message) Kind() Kind {
 		}
 		return KindUnknown
 	}
-	if m.Operation == OpUpdateIOStatusInfo {
+	if m.Operation == OpUpdateIOStatusInfo || m.Operation == OpUpdateIOStatus {
 		return KindIOStatus
 	}
 	switch m.Module {
@@ -197,6 +224,14 @@ func (m *Message) Kind() Kind {
 			return KindCounting
 		case OpDispatcherProxyMsg:
 			return KindProxy
+		case OpGetSupportService:
+			return KindSupportService
+		case OpDevInfoChangeUpload:
+			return KindDevInfoChange
+		}
+	case ModuleEvem:
+		if m.Operation == OpSendAlarmInfo {
+			return KindAlarm
 		}
 	case ModuleStorm:
 		if m.Operation == OpQueryFileList && len(m.Response) > 0 {
