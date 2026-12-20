@@ -225,8 +225,8 @@ coordinates replaced.
   by its start (`CMDTYPE` 1) and end (`CMDTYPE` 0), `CMDNO`, `CURRENTTIME` and a position.
   No capture shows the server's answer, so `AckAlarm` is modelled on the counting one.
 - A position `P` is `W` latitude and `J` longitude as strings, `T` the local clock, `S`
-  speed, `C` heading, `H` altitude and `V` 0 for a fix. A device without a fix sent `V` 1
-  and 0,0.
+  speed in hundredths of km/h, `C` heading, `H` altitude and `V` 0 for a fix. A device
+  without a fix sent `V` 1 and 0,0.
 - Every 30 seconds a 40-byte binary frame with header bytes 1..2 `0x16 0x02` carries the
   position: longitude and latitude as big-endian uint32 millionths of a degree with the
   sign in bit 31, then heading and altitude matching `C` and `H` of the JSON position of

@@ -19,7 +19,8 @@ type Position struct {
 	Latitude  float64
 	Longitude float64
 
-	// Speed is S as sent. Unconfirmed: the unit; every capture so far is parked.
+	// Speed is S as sent, in hundredths of km/h (confirmed on a moving recorder
+	// against GPS distance).
 	Speed int
 
 	// Heading is C as sent. Unconfirmed: it looks like hundredths of a degree (9940
