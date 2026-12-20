@@ -28,7 +28,6 @@ func syntheticAccessUnits(t *testing.T) []accessUnit {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream = append(stream, 0, 0, 1) // complete the last unit
 
 	var s annexb.Splitter
 	if _, err := s.Write(stream); err != nil {
@@ -40,7 +39,10 @@ func syntheticAccessUnits(t *testing.T) []accessUnit {
 	for {
 		unit, ok := s.Next()
 		if !ok {
-			break
+			unit, ok = s.Flush()
+			if !ok {
+				break
+			}
 		}
 		typ, ok := annexb.Type(unit)
 		if !ok {
@@ -208,11 +210,13 @@ func TestMediaReaderSkipsOtherTypes(t *testing.T) {
 
 func TestMediaReaderRawRoundTrip(t *testing.T) {
 	units := syntheticAccessUnits(t)
+	if len(units) != 20 {
+		t.Fatalf("fixture has %d pictures, want 20", len(units))
+	}
 	stream, err := os.ReadFile("testdata/media/testsrc.h264")
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream = append(append([]byte{}, stream...), 0, 0, 1) // complete the last unit
 
 	mr := n9m.NewMediaReader(iotest.OneByteReader(bytes.NewReader(stream)))
 	for i, want := range units {
@@ -232,6 +236,26 @@ func TestMediaReaderRawRoundTrip(t *testing.T) {
 	}
 	if got := mr.Skipped(); got != 0 {
 		t.Errorf("skipped %d frames, want 0", got)
+	}
+}
+
+func TestMediaReaderRawReadError(t *testing.T) {
+	errRead := errors.New("read failed")
+	stream := []byte{
+		0x00, 0x00, 0x01, 0x65, 0x88,
+		0x00, 0x00, 0x01, 0x41, 0x9a,
+	}
+	r := io.MultiReader(bytes.NewReader(stream), iotest.ErrReader(errRead))
+	mr := n9m.NewMediaReader(r)
+	first, err := mr.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Key || !bytes.Equal(first.AnnexB, stream[:5]) {
+		t.Errorf("first picture: key %v, % x", first.Key, first.AnnexB)
+	}
+	if _, err := mr.Next(); !errors.Is(err, errRead) {
+		t.Errorf("error %v, want %v", err, errRead)
 	}
 }
 

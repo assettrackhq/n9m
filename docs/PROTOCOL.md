@@ -190,7 +190,7 @@ raw `PARAMETER` instead; `CountingEvent.Fingerprint` does that.
 | `TIME` | epoch seconds |
 | `GPS.PLANNET` | satellites in view |
 | `STORAGE[]` | `NO`, `FREESIZE`, `STATUS`, `SURPLUSTIME` (recording time left) |
-| `CAMERA.CHN`, `CAMERA.STATUS` | number of channels and their status |
+| `CAMERA.CHN`, `CAMERA.STATUS` | raw channel and status values. The AD Plus 2.0 reports CHN 15 with four channels configured, so do not assume CHN is a count. |
 | `RECORD[]` | `GROUP`, `STATUS` |
 | `TEMP.*`, `VOLTAGE.*` | an open set of names; **the scale is unknown** |
 | `FAULT.TYPE`, `FAULT.RECORDFAULT[]` | fault type and a record count; the code table is unknown |
@@ -207,6 +207,7 @@ can carry nothing but `DEV` and one block.
   file count in `SENDFILECOUNT`.
 - `MEDIASTREAMMODEL / REQUESTALIVEVIDEO`, `REQUESTREMOTEPLAYBACK` and
   `CONTROLREMOTEPLAYBACK` with a `RESPONSE`, where a non-zero `ERRORCODE` is a refusal.
+  The decoder requires an explicit integer code. A missing or null code is not success.
   Success is not really confirmed by the answer: it is confirmed by the device opening the
   media connection.
 
@@ -219,6 +220,7 @@ coordinates replaced.
 - After `CONNECT` the device sends `DEVEMM / GETSUPPORTSERVICE` twice, once without
   `SESSION` and once with it, then `DEVEMM / DEVINFOCHANGEUPLOAD`.
 - `DEVEMM / UPDATEIOSTATUS` (no `INFO`) carries `ACC.A`, the ignition, and a position `P`.
+  A missing or null ignition reading is unknown, not off.
 - `EVEM / SENDALARMINFO` is an alarm: `ALARMTYPE`, `ALARMNAME`, `SER`, an `EVTUUID` shared
   by its start (`CMDTYPE` 1) and end (`CMDTYPE` 0), `CMDNO`, `CURRENTTIME` and a position.
   No capture shows the server's answer, so `AckAlarm` is modelled on the counting one.
@@ -367,8 +369,8 @@ frame per session" observation holds for the earlier model only.
 What that means for an implementation:
 
 - Read boundaries have nothing to do with NAL, picture or frame boundaries, so a server
-  needs its own splitter and frame reader, and in raw mode the last unit always stays in
-  the buffer until the next start code arrives. `n9m.MediaReader` peeks the first bytes
+  needs its own splitter and frame reader. In raw mode the next start code or a clean
+  end of stream completes the last unit. `n9m.MediaReader` peeks the first bytes
   and reads either form, returning `MediaPicture{Key, AnnexB}` per picture; `n9m/annexb`
   is the splitter and presentation clock behind its raw mode.
 - **There are no presentation timestamps** in either form. They have to be synthesized

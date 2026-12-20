@@ -70,7 +70,8 @@ type Alarm struct {
 // Alarm decodes an alarm event. Times in P are read in loc, the zone the device's
 // own clock is set to; CURRENTTIME is epoch seconds and is not affected by loc.
 //
-// CMDNO, EVTUUID, ALARMNAME, SER and CURRENTTIME are required. ALARMTYPE, CMDTYPE
+// CMDNO, EVTUUID, ALARMNAME, SER and CURRENTTIME are required. ALARMTYPE and
+// CMDTYPE are required too and may not be null, but may be zero; ALARMTYPE, CMDTYPE
 // and CMDNO below zero are errors, EVTUUID must look like a UUID (8-4-4-4-12 hex
 // digits), ALARMNAME and SER have to be printable ASCII within their limits, and
 // CURRENTTIME must fall in MinYear..MaxYear. P is absent or null, leaving Position
@@ -81,12 +82,12 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 		return nil, fmt.Errorf("n9m: %s is not an alarm", m.Kind())
 	}
 	var p struct {
-		AlarmType   int              `json:"ALARMTYPE"`
+		AlarmType   *int             `json:"ALARMTYPE"`
 		AlarmName   string           `json:"ALARMNAME"`
 		Ser         string           `json:"SER"`
 		EvtUUID     string           `json:"EVTUUID"`
 		CmdNo       *int             `json:"CMDNO"`
-		CmdType     int              `json:"CMDTYPE"`
+		CmdType     *int             `json:"CMDTYPE"`
 		CurrentTime *int64           `json:"CURRENTTIME"`
 		P           *json.RawMessage `json:"P"`
 	}
@@ -99,6 +100,12 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 	if p.CmdNo == nil {
 		return nil, errors.New("n9m: alarm has no CMDNO")
 	}
+	if p.AlarmType == nil {
+		return nil, errors.New("n9m: alarm has no ALARMTYPE")
+	}
+	if p.CmdType == nil {
+		return nil, errors.New("n9m: alarm has no CMDTYPE")
+	}
 	if p.EvtUUID == "" {
 		return nil, errors.New("n9m: alarm has no EVTUUID")
 	}
@@ -108,7 +115,7 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 	for _, c := range []struct {
 		name string
 		n    int
-	}{{"ALARMTYPE", p.AlarmType}, {"CMDNO", *p.CmdNo}, {"CMDTYPE", p.CmdType}} {
+	}{{"ALARMTYPE", *p.AlarmType}, {"CMDNO", *p.CmdNo}, {"CMDTYPE", *p.CmdType}} {
 		if c.n < 0 {
 			return nil, fmt.Errorf("n9m: alarm %s is negative: %d", c.name, c.n)
 		}
@@ -140,13 +147,13 @@ func (m *Message) Alarm(loc *time.Location) (*Alarm, error) {
 	}
 
 	a := &Alarm{
-		Type:     p.AlarmType,
+		Type:     *p.AlarmType,
 		Name:     p.AlarmName,
 		Source:   p.Ser,
 		UUID:     p.EvtUUID,
 		CmdNo:    *p.CmdNo,
-		CmdType:  p.CmdType,
-		Start:    p.CmdType == 1,
+		CmdType:  *p.CmdType,
+		Start:    *p.CmdType == 1,
 		Time:     time.Unix(*p.CurrentTime, 0).UTC(),
 		Position: pos,
 	}

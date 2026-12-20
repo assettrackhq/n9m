@@ -42,7 +42,8 @@ type Input struct {
 // from the AD Plus 2.0's DEVEMM/UPDATEIOSTATUS, or the inputs, serial and timestamp
 // from another model's DEVEMM/UPDATEIOSTATUSINFO.
 type IOStatus struct {
-	// Ignition is ACC.A != 0. It is nil when PARAMETER has no ACC.
+	// Ignition is ACC.A != 0. It is nil when PARAMETER has no ACC or ACC has no A
+	// (absent or null).
 	Ignition *bool
 
 	// Position is P. It is nil when PARAMETER has no P or P is null.
@@ -71,8 +72,10 @@ type IOStatus struct {
 // device's own clock is set to; TIMESTAMP is UTC epoch seconds and is not affected
 // by loc, and Time is returned in UTC regardless of loc.
 //
-// ACC is absent or null, or an object with A; P is absent or null, or a position
-// object, whose coordinates and time are validated as in Counting. IO is absent or
+// ACC is absent or null, or an object with A; a missing or null A leaves Ignition
+// nil without error, and an explicit 0 or 1 sets it false or true. P is absent or
+// null, or a position object, whose coordinates and time are validated as in Counting.
+// IO is absent or
 // null, or an array of inputs, each with SNO in 1..MaxInputNo, NAME within
 // MaxInputNameLen bytes of UTF-8 text, NSER within MaxInputShortLen characters of
 // visible ASCII, and non-negative S and U; these bounds are the library's, not
@@ -84,7 +87,7 @@ func (m *Message) IOStatus(loc *time.Location) (*IOStatus, error) {
 	}
 	var p struct {
 		ACC *struct {
-			A int `json:"A"`
+			A *int `json:"A"`
 		} `json:"ACC"`
 		P  *json.RawMessage `json:"P"`
 		IO []struct {
@@ -102,8 +105,8 @@ func (m *Message) IOStatus(loc *time.Location) (*IOStatus, error) {
 		return nil, fmt.Errorf("n9m: decode IO status: %w", err)
 	}
 	s := new(IOStatus)
-	if p.ACC != nil {
-		ignition := p.ACC.A != 0
+	if p.ACC != nil && p.ACC.A != nil {
+		ignition := *p.ACC.A != 0
 		s.Ignition = &ignition
 	}
 	if p.P != nil {

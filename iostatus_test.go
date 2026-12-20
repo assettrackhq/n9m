@@ -68,6 +68,21 @@ func TestIOStatusAbsentParts(t *testing.T) {
 		t.Error("position decoded from a report without P")
 	}
 
+	for _, tt := range []struct{ name, parameter string }{
+		{"missing A", `{"ACC":{}}`},
+		{"null A", `{"ACC":{"A":null}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := ioStatusPayload(t, tt.parameter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.Ignition != nil {
+				t.Errorf("ignition %v without ACC.A, want nil", s.Ignition)
+			}
+		})
+	}
+
 	s, err = ioStatusPayload(t, `{"P":{"W":"1","J":"2","T":"20260912093000"}}`)
 	if err != nil {
 		t.Fatal(err)

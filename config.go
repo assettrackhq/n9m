@@ -35,7 +35,7 @@ func (m *Message) ChannelConfig() ([]Channel, error) {
 		return nil, fmt.Errorf("n9m: decode configuration: %w", err)
 	}
 	main := p.MDVR.Main
-	if len(main) == 0 {
+	if len(main) == 0 || main[0] != '[' {
 		main = p.Main
 	}
 	if len(main) == 0 || main[0] != '[' {

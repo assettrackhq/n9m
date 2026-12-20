@@ -236,11 +236,11 @@ func (m *Message) Kind() Kind {
 			return KindAlarm
 		}
 	case ModuleStorm:
-		if m.Operation == OpQueryFileList && len(m.Response) > 0 {
+		if m.Operation == OpQueryFileList && !nullParameter(m.Response) {
 			return KindFileList
 		}
 	case ModuleMediaStream:
-		if len(m.Response) > 0 {
+		if !nullParameter(m.Response) {
 			return KindCommandResult
 		}
 	case ModuleConfig:
@@ -266,14 +266,21 @@ func (r *Result) OK() bool { return r.ErrorCode == ErrorNone }
 
 // Result decodes RESPONSE. It returns nil, nil when the message has none.
 func (m *Message) Result() (*Result, error) {
-	if len(m.Response) == 0 {
+	if nullParameter(m.Response) {
 		return nil, nil
 	}
-	r := new(Result)
-	if err := json.Unmarshal(m.Response, r); err != nil {
+	var wire struct {
+		Result
+		ErrorCode *int `json:"ERRORCODE"`
+	}
+	if err := json.Unmarshal(m.Response, &wire); err != nil {
 		return nil, fmt.Errorf("n9m: decode RESPONSE: %w", err)
 	}
-	return r, nil
+	if wire.ErrorCode == nil {
+		return nil, errors.New("n9m: RESPONSE has no ERRORCODE")
+	}
+	wire.Result.ErrorCode = *wire.ErrorCode
+	return &wire.Result, nil
 }
 
 // The longest DSNO and the longest stream name a message may carry. Serials seen in

@@ -30,6 +30,9 @@ func TestKind(t *testing.T) {
 
 		// A command we sent, echoed back without a RESPONSE, is not an answer.
 		{"media request", `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","PARAMETER":{}}`, n9m.KindUnknown},
+		{"media null response", `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":null}`, n9m.KindUnknown},
+		{"file list absent response", `{"MODULE":"STORM","OPERATION":"QUERYFILELIST"}`, n9m.KindUnknown},
+		{"file list null response", `{"MODULE":"STORM","OPERATION":"QUERYFILELIST","RESPONSE":null}`, n9m.KindUnknown},
 		{"no module, no task", `{"SESSION":"abc"}`, n9m.KindUnknown},
 		{"unknown module", `{"MODULE":"SOMETHINGELSE","OPERATION":"GET"}`, n9m.KindUnknown},
 	}
@@ -91,6 +94,48 @@ func TestResultAbsent(t *testing.T) {
 	}
 	if res != nil {
 		t.Errorf("result %+v for a message with no RESPONSE", res)
+	}
+}
+
+func TestResultExplicitSuccess(t *testing.T) {
+	m := parsePayload(t, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":0}}`)
+	res, err := m.Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res == nil {
+		t.Fatal("nil result for an explicit RESPONSE")
+	}
+	if !res.OK() {
+		t.Errorf("result %+v is not OK", res)
+	}
+}
+
+func TestResultNullAndMissingErrorCode(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+	}{
+		{"null response", `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":null}`},
+		{"missing error code", `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{}}`},
+		{"null error code", `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":null}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := parsePayload(t, tt.payload)
+			if tt.name == "null response" {
+				res, err := m.Result()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res != nil {
+					t.Errorf("result %+v for a null RESPONSE", res)
+				}
+				return
+			}
+			if res, err := m.Result(); err == nil {
+				t.Errorf("result %+v with error nil", res)
+			}
+		})
 	}
 }
 
@@ -259,6 +304,27 @@ func TestChannelConfigPlaceholders(t *testing.T) {
 	}
 	if channels != nil {
 		t.Errorf("channels %+v from a request", channels)
+	}
+}
+
+func TestChannelConfigNestedFallback(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		payload string
+	}{
+		{"nested null", `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":null},"MAIN":[{"LCN":4,"FR":20}]}}`},
+		{"nested placeholder", `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":"?"},"MAIN":[{"LCN":4,"FR":20}]}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := parsePayload(t, tt.payload)
+			channels, err := m.ChannelConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(channels) != 1 || channels[0] != (n9m.Channel{Number: 4, FPS: 20}) {
+				t.Errorf("channels %+v", channels)
+			}
+		})
 	}
 }
 

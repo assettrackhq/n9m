@@ -1,6 +1,10 @@
 package n9m
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+	"strings"
+)
 
 // The builders below produce the JSON that devices in the field were observed to
 // accept, field order included. Frame the result with AppendFrame before writing it.
@@ -20,12 +24,16 @@ const StorageMain = 0
 var ErrCommand = errors.New("n9m: incomplete command")
 
 // ChannelMask turns a 1-based channel number into the bitmask the video commands
-// take. It returns 0 for a channel below 1.
+// take. It returns 0 for a channel below 1 or a mask that does not fit in an int.
 func ChannelMask(channel int) int {
-	if channel < 1 {
+	if channel < 1 || channel >= strconv.IntSize {
 		return 0
 	}
 	return 1 << (channel - 1)
+}
+
+func streamNameFor(name string, kind StreamKind) bool {
+	return strings.HasPrefix(name, strconv.Itoa(int(kind))+"_") && printable(name, MaxStreamNameLen)
 }
 
 type command struct {
@@ -75,12 +83,13 @@ type LiveRequest struct {
 // earlier model a viewer that joins later sees nothing until the stream is torn down
 // and asked for again, which is why servers re-request live view every few seconds.
 func RequestLive(req LiveRequest) ([]byte, error) {
-	if req.Channel < 1 || req.IPAndPort == "" || req.StreamName == "" {
+	channel := ChannelMask(req.Channel)
+	if channel == 0 || req.IPAndPort == "" || !streamNameFor(req.StreamName, StreamLive) {
 		return nil, ErrCommand
 	}
 	audio := 0
 	if req.Audio {
-		audio = ChannelMask(req.Channel)
+		audio = channel
 	}
 	return mustJSON(command{
 		Module:    ModuleMediaStream,
@@ -93,7 +102,7 @@ func RequestLive(req LiveRequest) ([]byte, error) {
 			StreamType int    `json:"STREAMTYPE"`
 		}{
 			AudioValid: audio,
-			Channel:    ChannelMask(req.Channel),
+			Channel:    channel,
 			IPAndPort:  req.IPAndPort,
 			StreamName: req.StreamName,
 			StreamType: 0,
@@ -129,7 +138,7 @@ type PlaybackRequest struct {
 // boundaries it gives. Playback also runs far faster than real time — tens of times
 // faster — so the server, not the clock, decides when enough has arrived.
 func RequestPlayback(req PlaybackRequest) ([]byte, error) {
-	if req.Channel < 1 || req.Start == "" || req.End == "" || req.IPAndPort == "" || req.StreamName == "" {
+	if req.Channel < 1 || req.Start == "" || req.End == "" || req.IPAndPort == "" || !streamNameFor(req.StreamName, StreamPlayback) {
 		return nil, ErrCommand
 	}
 	return mustJSON(command{

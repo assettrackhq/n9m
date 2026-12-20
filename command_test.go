@@ -2,6 +2,7 @@ package n9m_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -120,6 +121,68 @@ func TestChannelMask(t *testing.T) {
 	}{{0, 0}, {-1, 0}, {1, 1}, {2, 2}, {3, 4}, {4, 8}} {
 		if got := n9m.ChannelMask(tt.channel); got != tt.want {
 			t.Errorf("mask for channel %d is %d, want %d", tt.channel, got, tt.want)
+		}
+	}
+}
+
+func TestChannelMaskOverflow(t *testing.T) {
+	for _, channel := range []int{strconv.IntSize, strconv.IntSize + 1} {
+		if got := n9m.ChannelMask(channel); got != 0 {
+			t.Errorf("mask for channel %d is %d, want 0", channel, got)
+		}
+	}
+}
+
+func TestRequestLiveRefusesUnrepresentableChannel(t *testing.T) {
+	for _, channel := range []int{strconv.IntSize, strconv.IntSize + 1} {
+		_, err := n9m.RequestLive(n9m.LiveRequest{
+			Session:    "s",
+			Channel:    channel,
+			Audio:      true,
+			IPAndPort:  "203.0.113.10:21720",
+			StreamName: "1_00E4006A50_1_ab12cd",
+		})
+		if !errors.Is(err, n9m.ErrCommand) {
+			t.Errorf("live request on channel %d returned %v, want ErrCommand", channel, err)
+		}
+	}
+}
+
+func TestRequestLiveAndPlaybackStreamNameKindAndPrintability(t *testing.T) {
+	live := func(name string) error {
+		_, err := n9m.RequestLive(n9m.LiveRequest{
+			Session:    "s",
+			Channel:    1,
+			IPAndPort:  "203.0.113.10:21720",
+			StreamName: name,
+		})
+		return err
+	}
+	playback := func(name string) error {
+		_, err := n9m.RequestPlayback(n9m.PlaybackRequest{
+			Session:    "s",
+			Channel:    1,
+			Start:      "20260912093000",
+			End:        "20260912093100",
+			IPAndPort:  "203.0.113.10:21720",
+			StreamName: name,
+		})
+		return err
+	}
+	for _, tt := range []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{"live name", live("1_00E4006A50_1_ab12cd"), false},
+		{"playback name", playback("7_00E4006A50_1_ab12cd"), false},
+		{"swapped live name", live("7_00E4006A50_1_ab12cd"), true},
+		{"swapped playback name", playback("1_00E4006A50_1_ab12cd"), true},
+		{"live name with space", live("1_00E4 006A50_1_ab12cd"), true},
+		{"playback name too long", playback("7_" + strings.Repeat("a", n9m.MaxStreamNameLen)), true},
+	} {
+		if tt.wantErr != errors.Is(tt.err, n9m.ErrCommand) {
+			t.Errorf("%s returned %v, want ErrCommand=%v", tt.name, tt.err, tt.wantErr)
 		}
 	}
 }
