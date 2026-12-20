@@ -47,7 +47,8 @@ var (
 //   - Raw mode: an Annex-B elementary stream straight after the handshake, as the
 //     earlier model sends it. NAL units are split with annexb.Splitter and grouped
 //     into pictures: parameter sets and other non-picture units go with the picture
-//     that follows them, and Key is set when that picture carries an IDR.
+//     that follows them, and Key is set when that picture carries an IDR. At a clean
+//     end of input the final buffered NAL unit is delivered before io.EOF.
 //   - Framed mode: a sequence of ordinary 12-byte N9M frames with type 0x0200, one
 //     per picture, as an AD Plus 2.0 sends. Each payload starts with a 4-byte tag:
 //     0x00 '2' 'd' 'c' for a key picture and 0x00 '3' 'd' 'c' for any other. Bytes
@@ -174,25 +175,35 @@ func parseMediaPayload(payload []byte) (MediaPicture, error) {
 	return MediaPicture{Key: key, AnnexB: annex}, nil
 }
 
+func (mr *MediaReader) addRawUnit(unit []byte) (MediaPicture, bool) {
+	typ, ok := annexb.Type(unit)
+	if !ok {
+		return MediaPicture{}, false
+	}
+	mr.raw = append(mr.raw, unit...)
+	if annexb.IsKeyframe(typ) {
+		mr.rawKey = true
+	}
+	if !annexb.IsPicture(typ) {
+		return MediaPicture{}, false
+	}
+	pic := MediaPicture{Key: mr.rawKey, AnnexB: mr.raw}
+	mr.raw = mr.raw[:0]
+	mr.rawKey = false
+	return pic, true
+}
+
 func (mr *MediaReader) nextRaw() (MediaPicture, error) {
 	for {
 		for {
 			unit, ok := mr.splitter.Next()
+			if !ok && mr.readErr == io.EOF {
+				unit, ok = mr.splitter.Flush()
+			}
 			if !ok {
 				break
 			}
-			typ, ok := annexb.Type(unit)
-			if !ok {
-				continue
-			}
-			mr.raw = append(mr.raw, unit...)
-			if annexb.IsKeyframe(typ) {
-				mr.rawKey = true
-			}
-			if annexb.IsPicture(typ) {
-				pic := MediaPicture{Key: mr.rawKey, AnnexB: mr.raw}
-				mr.raw = mr.raw[:0]
-				mr.rawKey = false
+			if pic, ok := mr.addRawUnit(unit); ok {
 				return pic, nil
 			}
 		}

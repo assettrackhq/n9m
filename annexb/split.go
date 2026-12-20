@@ -17,7 +17,8 @@ var ErrTooLarge = errors.New("annexb: nal unit over limit")
 var startCode = []byte{0x00, 0x00, 0x01}
 
 // A Splitter turns the arbitrary chunks a TCP connection delivers into whole NAL
-// units. Write what arrives, then call Next until it returns false.
+// units. Write what arrives, then call Next until it returns false. When the input
+// has ended cleanly, call Flush for the final unit that Next still holds.
 //
 // The zero value is ready to use.
 type Splitter struct {
@@ -54,8 +55,7 @@ func (s *Splitter) Write(p []byte) (int, error) {
 // until the next call to Next.
 //
 // A NAL unit is only whole once the start code after it has arrived, so the last unit
-// of a stream stays in the buffer until the connection closes. That is a frame, not a
-// stream: nothing downstream needs the final picture of a live view.
+// of a stream stays in the buffer until the connection closes or Flush is called.
 func (s *Splitter) Next() ([]byte, bool) {
 	if s.err != nil {
 		return nil, false
@@ -81,6 +81,25 @@ func (s *Splitter) Next() ([]byte, bool) {
 	}
 	s.off = end
 	return s.buf[start:end], true
+}
+
+// Flush returns the final buffered NAL unit after Next has returned false at the end
+// of the input. It returns false when no unit is buffered or the buffer holds only a
+// start code with no NAL unit after it, so a partial delimiter is never delivered.
+// The slice aliases the Splitter's buffer and is valid only until the next call.
+func (s *Splitter) Flush() ([]byte, bool) {
+	if s.err != nil {
+		return nil, false
+	}
+	s.compact()
+	start := index(s.buf, 0)
+	if start < 0 || len(s.buf)-start <= len(startCode) {
+		return nil, false
+	}
+	unit := s.buf[start:]
+	s.buf = s.buf[:0]
+	s.scanned = 0
+	return unit, true
 }
 
 // Err reports why Next stopped, if it was not for want of bytes.

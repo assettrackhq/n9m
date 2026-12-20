@@ -47,8 +47,13 @@ type Telemetry struct {
 	// report does not carry it.
 	TimeCalib *TimeCalib
 
-	Storage       []StorageSlot
-	Camera        Camera
+	Storage []StorageSlot
+
+	// HasCamera reports whether the report carried a CAMERA object, including one whose
+	// fields are all zero. Camera is zero when HasCamera is false.
+	HasCamera bool
+	Camera    Camera
+
 	Records       []RecordGroup
 	DevStatus     []DevStatus
 	Communication []SIM
@@ -178,6 +183,8 @@ type StorageSlot struct {
 
 // Camera is how many channels the device has and their combined state.
 type Camera struct {
+	// Channels is CHN as sent, raw. Unconfirmed: whether it is a channel count or a
+	// mask; an AD Plus 2.0 reports CHN 15 while CONNECT reports CHANNEL 4.
 	Channels int
 	Status   int
 
@@ -318,7 +325,7 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 			Type        int   `json:"TYPE"`
 			User        int   `json:"USER"`
 		} `json:"STORAGE"`
-		Camera struct {
+		Camera *struct {
 			Chn    int `json:"CHN"`
 			Status int `json:"STATUS"`
 			VS     int `json:"VS"`
@@ -359,9 +366,12 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 
 	t := &Telemetry{
 		TaskID:  r.TaskID,
-		Camera:  Camera{Channels: r.Camera.Chn, Status: r.Camera.Status, VS: r.Camera.VS},
 		Temp:    r.Temp,
 		Voltage: r.Voltage,
+	}
+	if r.Camera != nil {
+		t.HasCamera = true
+		t.Camera = Camera{Channels: r.Camera.Chn, Status: r.Camera.Status, VS: r.Camera.VS}
 	}
 	if r.Time != nil {
 		var err error
@@ -446,6 +456,9 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 		}
 		t.PowerInfo = p
 	}
+	if r.HDD != nil {
+		t.HDD = make([]HDDSlot, 0, len(r.HDD))
+	}
 	for _, h := range r.HDD {
 		for _, c := range []struct {
 			name string
@@ -460,6 +473,9 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 			}
 		}
 		t.HDD = append(t.HDD, HDDSlot{HFE: h.HFE, No: h.No, Status: h.Status})
+	}
+	if r.WiFi != nil {
+		t.WiFi = make([]WiFi, 0, len(r.WiFi))
 	}
 	for _, w := range r.WiFi {
 		for _, c := range []struct {
@@ -490,6 +506,9 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 			}
 		}
 		t.TimeCalib = c
+	}
+	if r.Storage != nil {
+		t.Storage = make([]StorageSlot, 0, len(r.Storage))
 	}
 	for _, s := range r.Storage {
 		for _, c := range []struct {
@@ -522,6 +541,9 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 			User:        s.User,
 		})
 	}
+	if r.Record != nil {
+		t.Records = make([]RecordGroup, 0, len(r.Record))
+	}
 	for _, g := range r.Record {
 		for _, c := range []struct {
 			name string
@@ -537,6 +559,9 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 		}
 		t.Records = append(t.Records, RecordGroup{Group: g.Group, Status: g.Status, Stream: g.Stream})
 	}
+	if r.DevStatus != nil {
+		t.DevStatus = make([]DevStatus, 0, len(r.DevStatus))
+	}
 	for _, d := range r.DevStatus {
 		for _, c := range []struct {
 			name string
@@ -551,6 +576,9 @@ func (m *Message) Telemetry() (*Telemetry, error) {
 			}
 		}
 		t.DevStatus = append(t.DevStatus, DevStatus(d))
+	}
+	if r.Communication != nil {
+		t.Communication = make([]SIM, 0, len(r.Communication))
 	}
 	for _, c := range r.Communication {
 		for _, n := range []struct {

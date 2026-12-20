@@ -155,6 +155,10 @@ func TestAlarmBounds(t *testing.T) {
 		{"negative type", `{"ALARMTYPE":-1,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
 		{"negative cmdno", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":-3,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
 		{"negative cmdtype", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":-1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
+		{"missing alarmtype", `{"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205}`},
+		{"null alarmtype", `{"ALARMTYPE":null,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205}`},
+		{"missing cmdtype", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CURRENTTIME":1739870205}`},
+		{"null cmdtype", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":null,"CURRENTTIME":1739870205}`},
 		{"missing cmdno", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
 		{"non-integer cmdno", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1.5,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
 		{"cmdno past int64", `{"ALARMTYPE":105,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM","EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1e30,"CMDTYPE":1,"CURRENTTIME":1739870205,"P":{"C":0,"J":"0","S":0,"T":"20250218091650","V":1,"W":"0"}}`},
@@ -207,6 +211,17 @@ func TestAlarmCmdType(t *testing.T) {
 				t.Errorf("Start %v for CMDTYPE %d", a.Start, cmdType)
 			}
 		})
+	}
+}
+
+func TestAlarmZeroType(t *testing.T) {
+	a, err := alarmFrom(t, `{"ALARMTYPE":0,"ALARMNAME":"Truck GPS Alarm","SER":"GPS_ALARM",`+
+		`"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","CMDNO":1,"CMDTYPE":0,"CURRENTTIME":1739870205}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Type != 0 || a.CmdType != 0 {
+		t.Errorf("Type %d, CmdType %d, want 0, 0", a.Type, a.CmdType)
 	}
 }
 

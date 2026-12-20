@@ -139,6 +139,20 @@ func TestConnectInfoAcceptsLimits(t *testing.T) {
 	}
 }
 
+func TestConnectInfoPlateAcceptsDisplayText(t *testing.T) {
+	for _, plate := range []string{"WA 1234", "沪A12345"} {
+		p := fmt.Sprintf(`{"DSNO":"1","CARNUM":%q}`, plate)
+		info, err := connectInfoPayload(t, p)
+		if err != nil {
+			t.Errorf("plate %q: %v", plate, err)
+			continue
+		}
+		if info.Plate != plate {
+			t.Errorf("plate %q, want %q", info.Plate, plate)
+		}
+	}
+}
+
 func TestConnectInfoWrongKind(t *testing.T) {
 	if _, err := parseFile(t, "testdata/adplus2/keepalive.json").ConnectInfo(); err == nil {
 		t.Error("a keepalive decoded as a connect")

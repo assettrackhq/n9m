@@ -67,7 +67,8 @@ func TestTelemetryADPlus2Samples(t *testing.T) {
 					{HFE: 1, No: 2},
 					{HFE: 1, No: 3},
 				},
-				WiFi: []n9m.WiFi{{En: 1, Status: 8}},
+				WiFi:      []n9m.WiFi{{En: 1, Status: 8}},
+				HasCamera: true,
 				Camera: n9m.Camera{
 					Channels: 15,
 					Status:   12,
@@ -137,7 +138,8 @@ func TestTelemetryADPlus2Samples(t *testing.T) {
 						User:        1,
 					},
 				},
-				WiFi: []n9m.WiFi{{En: 1, Status: 8}},
+				WiFi:      []n9m.WiFi{{En: 1, Status: 8}},
+				HasCamera: true,
 				Camera: n9m.Camera{
 					Channels: 15,
 					Status:   12,
@@ -287,6 +289,55 @@ func TestTelemetryAbsentEpochFields(t *testing.T) {
 	}
 	if !tm.TimeCalib.BeforeTime.IsZero() || !tm.TimeCalib.AfterTime.IsZero() {
 		t.Errorf("calibration times %v, %v", tm.TimeCalib.BeforeTime, tm.TimeCalib.AfterTime)
+	}
+}
+
+func TestTelemetryPreservesEmptySlicesAndCameraPresence(t *testing.T) {
+	m := parsePayload(t, `{"TASKID":"1","HDD":[],"WIFI":[],"STORAGE":[],"RECORD":[],"DEVSTATUS":[],"COMMUNICATION":[],"CAMERA":{}}`)
+	tm, err := m.Telemetry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tm.HDD == nil || len(tm.HDD) != 0 {
+		t.Errorf("HDD [] became %#v", tm.HDD)
+	}
+	if tm.WiFi == nil || len(tm.WiFi) != 0 {
+		t.Errorf("WIFI [] became %#v", tm.WiFi)
+	}
+	if tm.Storage == nil || len(tm.Storage) != 0 {
+		t.Errorf("STORAGE [] became %#v", tm.Storage)
+	}
+	if tm.Records == nil || len(tm.Records) != 0 {
+		t.Errorf("RECORD [] became %#v", tm.Records)
+	}
+	if tm.DevStatus == nil || len(tm.DevStatus) != 0 {
+		t.Errorf("DEVSTATUS [] became %#v", tm.DevStatus)
+	}
+	if tm.Communication == nil || len(tm.Communication) != 0 {
+		t.Errorf("COMMUNICATION [] became %#v", tm.Communication)
+	}
+	if !tm.HasCamera {
+		t.Error("CAMERA {} dropped")
+	}
+	if tm.Camera != (n9m.Camera{}) {
+		t.Errorf("CAMERA {} became %+v", tm.Camera)
+	}
+
+	for _, payload := range []string{
+		`{"TASKID":"1"}`,
+		`{"TASKID":"1","CAMERA":null}`,
+	} {
+		m := parsePayload(t, payload)
+		tm, err := m.Telemetry()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tm.HDD != nil || tm.WiFi != nil || tm.Storage != nil || tm.Records != nil || tm.DevStatus != nil || tm.Communication != nil {
+			t.Errorf("%s: absent slices became %#v %#v %#v %#v %#v %#v", payload, tm.HDD, tm.WiFi, tm.Storage, tm.Records, tm.DevStatus, tm.Communication)
+		}
+		if tm.HasCamera {
+			t.Errorf("%s: absent CAMERA reported present", payload)
+		}
 	}
 }
 

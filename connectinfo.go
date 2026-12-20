@@ -51,7 +51,9 @@ type ConnectInfo struct {
 	// carries "EXAMPLE".
 	EID string
 
-	// Plate is CARNUM. Unconfirmed: read from the key name; empty in every capture.
+	// Plate is CARNUM. Unlike the other string fields it may carry spaces and
+	// printable UTF-8, such as "WA 1234" or a Chinese plate. Unconfirmed: read from
+	// the key name; empty in every capture.
 	Plate string
 
 	// ICCID is the SIM's ICCID. Unconfirmed: read from the key name; empty in every
@@ -84,7 +86,8 @@ type ConnectInfo struct {
 
 // ConnectInfo decodes a CONNECT's PARAMETER. DSNO is required and validated by DSNO;
 // the other fields may be absent. Non-empty strings have to be visible ASCII within
-// the field's length limit, and the numeric fields may not be negative.
+// the field's length limit, except CARNUM, which allows spaces and printable UTF-8;
+// the numeric fields may not be negative.
 func (m *Message) ConnectInfo() (*ConnectInfo, error) {
 	if m.Kind() != KindConnect {
 		return nil, fmt.Errorf("n9m: %s is not a connect message", m.Kind())
@@ -123,12 +126,14 @@ func (m *Message) ConnectInfo() (*ConnectInfo, error) {
 		{"CPN", p.Company, maxCompanyLen},
 		{"CNAME", p.CNAME, maxCNAMELen},
 		{"EID", p.EID, maxEIDLen},
-		{"CARNUM", p.Plate, maxPlateLen},
 		{"ICCID", p.ICCID, maxICCIDLen},
 	} {
 		if c.value != "" && !printable(c.value, c.limit) {
 			return nil, fmt.Errorf("n9m: %s is not 0..%d characters of visible ASCII (%d bytes)", c.name, c.limit, len(c.value))
 		}
+	}
+	if p.Plate != "" && !displayText(p.Plate, maxPlateLen) {
+		return nil, fmt.Errorf("n9m: CARNUM is not printable UTF-8 within %d bytes (%d bytes)", maxPlateLen, len(p.Plate))
 	}
 	for _, c := range []struct {
 		name  string
