@@ -83,6 +83,35 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestRequestLiveStreamChoice(t *testing.T) {
+	base := n9m.LiveRequest{
+		Session:    "s",
+		Channel:    1,
+		IPAndPort:  "203.0.113.10:21720",
+		StreamName: "1_00E4006A50_1_ab12cd",
+	}
+	tests := []struct {
+		name   string
+		req    n9m.LiveRequest
+		stream string
+	}{
+		{"default sub", base, `"STREAMTYPE":0`},
+		{"sub", func() n9m.LiveRequest { r := base; r.Stream = n9m.StreamSub; return r }(), `"STREAMTYPE":0`},
+		{"main", func() n9m.LiveRequest { r := base; r.Stream = n9m.StreamMain; return r }(), `"STREAMTYPE":1`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := n9m.RequestLive(tt.req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(got), tt.stream) {
+				t.Errorf("request %s does not contain %s", got, tt.stream)
+			}
+		})
+	}
+}
+
 func TestRequestLiveWithoutAudio(t *testing.T) {
 	got, err := n9m.RequestLive(n9m.LiveRequest{
 		Session:    "s",

@@ -138,19 +138,22 @@ The library parses bytes; it does not own the socket, so these belong to the cod
 
 ## The media channel
 
-After the `CREATESTREAM` handshake a recorder sends H.264 in one of two forms. The
-earlier capture is raw Annex-B with no wrapper. An AD Plus 2.0 instead sends ordinary
-12-byte N9M frames with type `0x0200`, one per picture, whose payload length is a uint16
-and so at most 65535 bytes. Each 0x0200 payload starts with a 4-byte tag — `0x00 '2' 'd'
-'c'` for a key-frame picture and `0x00 '3' 'd' 'c'` for any other — followed by a 24-bit
-little-endian length `N` in bytes 4..6; the last `N` bytes of the payload are the
-picture's Annex-B, and the bytes between are device metadata and are skipped. Byte 7 and
-the rest of the sub-header vary and are unknown. Key frames arrived about every 15
-pictures inside one connection on the AD Plus 2.0; the one-keyframe-per-session
-observation holds only for the earlier model.
+After the `CREATESTREAM` handshake a recorder sends video in one of two forms. The
+earlier capture is raw Annex-B with no wrapper. A 12-byte N9M frame with a media type
+carries one picture: the type is `0x0200` plus the 0-based camera index in its low byte
+(`0x0200` for camera 1, `0x0201` for camera 2), and the header's payload length is a
+24-bit field. Each payload starts with a 4-byte tag — byte 0 is the 0-based camera index
+(0..31), followed by `'2' 'd' 'c'` for a key-frame picture, `'3' 'd' 'c'` for any other
+picture, or `'4' 'd' 'c'` for a fixed-size non-picture frame the reader skips — followed
+by a 24-bit little-endian length `N` in bytes 4..6; the last `N` bytes of the payload are
+the picture's Annex-B, and the bytes between are device metadata and are skipped. Byte 7
+and the rest of the sub-header vary and are unknown. Key frames arrived about every 15
+pictures inside one connection; the one-keyframe-per-session observation holds only for
+the earlier model.
 
 `n9m.NewMediaReader` peeks the first bytes, reads either form, and returns each picture
-as `MediaPicture{Key, AnnexB}`, skipping and counting non-0x0200 frames in framed mode.
+as `MediaPicture{Key, Channel, AnnexB}`, skipping and counting non-picture frames in
+framed mode.
 
 ## Commands
 

@@ -32,6 +32,58 @@ func TestAppendFrameKeepsDst(t *testing.T) {
 	}
 }
 
+func TestFrameReader24BitPayloadLength(t *testing.T) {
+	payload := bytes.Repeat([]byte{'a'}, 1<<16)
+	frame := make([]byte, n9m.HeaderLen, n9m.HeaderLen+len(payload))
+	frame[0] = 0x08
+	frame[5], frame[6], frame[7] = 0x01, 0x00, 0x00
+	frame[8] = 0x52
+	frame = append(frame, payload...)
+
+	got, n, err := n9m.ParseFrame(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != len(frame) || !bytes.Equal(got, payload) {
+		t.Errorf("ParseFrame consumed %d of %d and returned %d bytes", n, len(frame), len(got))
+	}
+	fr := n9m.NewFrameReader(bytes.NewReader(frame))
+	got, err = fr.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Errorf("FrameReader returned %d bytes, want %d", len(got), len(payload))
+	}
+}
+
+func TestFrameReaderRejectsOversizePayload(t *testing.T) {
+	header := make([]byte, n9m.HeaderLen)
+	header[0] = 0x08
+	header[5] = 0xff
+	header[8] = 0x52
+
+	if _, _, err := n9m.ParseFrame(header); !errors.Is(err, n9m.ErrFrameTooLarge) {
+		t.Errorf("ParseFrame error %v, want %v", err, n9m.ErrFrameTooLarge)
+	}
+	// Only the header is available: the cap has to reject it before waiting for
+	// the payload.
+	fr := n9m.NewFrameReader(bytes.NewReader(header))
+	if _, err := fr.Next(); !errors.Is(err, n9m.ErrFrameTooLarge) {
+		t.Errorf("FrameReader error %v, want %v", err, n9m.ErrFrameTooLarge)
+	}
+	// The largest accepted length is still read.
+	payload := make([]byte, n9m.MaxReadPayload)
+	frame := make([]byte, n9m.HeaderLen, n9m.HeaderLen+len(payload))
+	frame[0] = 0x08
+	frame[5], frame[6], frame[7] = 0x80, 0x00, 0x00 // MaxReadPayload = 8 << 20
+	frame[8] = 0x52
+	frame = append(frame, payload...)
+	if _, n, err := n9m.ParseFrame(frame); err != nil || n != len(frame) {
+		t.Errorf("ParseFrame at MaxReadPayload: n %d, error %v", n, err)
+	}
+}
+
 func TestAppendFrameTooLarge(t *testing.T) {
 	_, err := n9m.AppendFrame(nil, make([]byte, n9m.MaxPayload+1))
 	if !errors.Is(err, n9m.ErrPayloadTooLarge) {

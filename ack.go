@@ -71,7 +71,7 @@ func AckCounting(session string, cmdNo int) []byte {
 }
 
 // AckCreateStream answers the handshake on a media connection. What the device sends
-// after it is either raw H.264 or framed type 0x0200 pictures; read it with
+// after it is either raw Annex-B or framed media pictures; read it with
 // MediaReader.
 func AckCreateStream(session, streamName string) []byte {
 	return mustJSON(struct {

@@ -6,8 +6,8 @@
 // into a counting event, a telemetry report or a channel configuration. The Ack* and
 // command builders produce the exact JSON the firmware was observed to accept.
 // MediaReader reads the media channel after the handshake, both the raw Annex-B
-// stream one model sends and the framed 0x0200 pictures an AD Plus 2.0 sends.
-// Subpackage annexb splits the raw H.264 stream into NAL units.
+// stream one model sends and the framed media pictures a recorder sends.
+// Subpackage annexb splits a raw Annex-B stream into NAL units.
 //
 // # Ownership of bytes
 //

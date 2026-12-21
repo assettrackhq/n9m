@@ -66,15 +66,18 @@ A fixed 12-byte header, then JSON of exactly the declared length.
 ```
 offset  size  value
 0       1     0x08            constant
-1..5    5     0x00            reserved
-6..7    2     uint16 BE       length of the JSON payload, header excluded
+1..2    2     uint16 BE       frame type, 0x0000 for JSON
+3..4    2     0x00            reserved
+5..7    3     uint24 BE       length of the payload, header excluded
 8       1     0x52 ('R')      constant marker
 9..11   3     0x00            reserved
-12..    N     JSON            exactly N bytes; a trailing '\n' is optional
+12..    N     payload         exactly N bytes; JSON for type 0x0000, a trailing
+                              '\n' is optional
 ```
 
 So a 78-byte message starts `08 00 00 00 00 00 00 4e 52 00 00 00`. The length covers the
-JSON only, which caps a message at 65535 bytes.
+JSON only. JSON messages fit in 16 bits, capping them at 65535 bytes; media pictures use
+the third byte and can be larger.
 
 Confirmed by byte-level comparison of three independent real samples, two from the device
 and one from a server.
@@ -268,7 +271,8 @@ samples are under `testdata/mdvr`, with identifiers replaced.
 
 Every command goes in the same frame.
 
-**Live video.** `CHANNEL` and `AUDIOVALID` are bitmasks, bit n−1 for channel n:
+**Live video.** `CHANNEL` and `AUDIOVALID` are bitmasks, bit n−1 for channel n.
+`STREAMTYPE` chooses the stream: `0` is the sub stream and `1` the main stream.
 
 ```json
 {"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","PARAMETER":{"AUDIOVALID":1,"CHANNEL":1,"IPANDPORT":"host:21720","STREAMNAME":"1_00E4006A50_1_Ab3Xy9","STREAMTYPE":0},"SESSION":"<32 hex>"}
@@ -334,7 +338,7 @@ A separate TCP connection that **the device opens**, to the address from `IPANDP
    ```json
    {"MODULE":"CERTIFICATE","OPERATION":"CREATESTREAM","RESPONSE":{"ERRORCODE":0,"STREAMNAME":"..."},"SESSION":"..."}
    ```
-3. Everything after that is H.264, in one of two forms depending on the model.
+3. Everything after that is Annex-B video, in one of two forms depending on the model.
 
 **Raw Annex-B.** The earlier capture is a raw H.264 Annex-B elementary stream with
 nothing around it. Confirmed against a 400 KB dump of a live session: plain `00 00 00 01`
@@ -342,37 +346,39 @@ start codes, SPS and PPS and an IDR first, then a PPS and a P-slice per picture.
 no RTP and no SSRC — the `SSRC`, `CSRC` and `PT` fields on the control channel are session
 bookkeeping, not packet headers.
 
-**Framed 0x0200 pictures.** An AD Plus 2.0 does not send raw Annex-B straight after the
-handshake. The media connection is a sequence of ordinary 12-byte N9M frames, one per
-picture, with byte 0 `0x08`, bytes 1..2 `0x02 0x00` (type 0x0200), bytes 6..7 the payload
-length as a big-endian uint16, and byte 8 `0x52`. Confirmed from a live capture of 13
-media connections and 594 frames, all parsed; the extracted H.264 decodes in ffmpeg as
-High 704x480.
+**Framed media pictures.** A recorder sends a sequence of ordinary 12-byte N9M frames,
+one per picture. The frame type is `0x0200` plus the 0-based camera index in its low byte
+(`0x0200` for camera 1, `0x0201` for camera 2, up to `0x021f`). Byte 0 is `0x08`, bytes
+1..2 the type, bytes 5..7 the payload length as a big-endian uint24, and byte 8 `0x52`.
+Confirmed from live captures of both cameras; payloads over 65535 bytes occur on the main
+stream.
 
-Each 0x0200 payload starts with a 4-byte tag, then a 24-bit little-endian length:
+Each media payload starts with a 4-byte tag, then a 24-bit little-endian length:
 
 ```
 offset      size  value
-0..4        4     tag: 0x00 '2' 'd' 'c' key-frame picture, 0x00 '3' 'd' 'c' any other picture
+0           1     camera index, 0-based (0..31)
+1..4        3     '2' 'd' 'c' key-frame picture, '3' 'd' 'c' any other picture,
+                  '4' 'd' 'c' fixed-size non-picture frame (skipped)
 4..7        3     N, uint24 LE: length of the Annex-B at the end of the payload
 7..end-N    ...   device metadata (overlay boxes, a text block), skipped
-end-N..end  N     the picture's H.264 Annex-B, starting 00 00 00 01; a key frame carries
-                  SPS, PPS and the IDR
+end-N..end  N     the picture's Annex-B, starting 00 00 00 01; a key frame carries
+                  the parameter sets and the key picture
 ```
 
-"dc" is the AVI FourCC for compressed video. The outer length field is a uint16, so a
-framed payload is at most 65535 bytes; `N` may not exceed the payload length minus 7.
-Byte 7 and the rest of the sub-header vary between frames and are unknown. Key frames
-arrive about every 15 pictures inside one connection on the AD Plus 2.0, so the "one key
-frame per session" observation holds for the earlier model only.
+"dc" is the AVI FourCC for compressed video. `N` may not exceed the payload length minus
+7. Byte 7 and the rest of the sub-header vary between frames and are unknown. Key frames
+arrive about every 15 pictures inside one connection, so the "one key frame per session"
+observation holds for the earlier model only.
 
 What that means for an implementation:
 
 - Read boundaries have nothing to do with NAL, picture or frame boundaries, so a server
   needs its own splitter and frame reader. In raw mode the next start code or a clean
   end of stream completes the last unit. `n9m.MediaReader` peeks the first bytes
-  and reads either form, returning `MediaPicture{Key, AnnexB}` per picture; `n9m/annexb`
-  is the splitter and presentation clock behind its raw mode.
+  and reads either form, returning `MediaPicture{Key, Channel, AnnexB}` per picture,
+  skipping non-picture media frames; `n9m/annexb` is the splitter and presentation
+  clock behind its raw mode.
 - **There are no presentation timestamps** in either form. They have to be synthesized
   from a count of pictures (NAL types 1 and 5) and the frame rate from `CONFIGMODEL`.
   Without that, a playback stream arriving faster than real time destroys the timeline.
@@ -404,7 +410,7 @@ earlier model: raw Annex-B with no wrapper after the handshake; one keyframe per
 
 Confirmed on an AD Plus 2.0: `UPDATEIOSTATUS` with `ACC.A` and `P`; `SENDALARMINFO`;
 `GETSUPPORTSERVICE`; `DEVINFOCHANGEUPLOAD`; the binary position frame; partial telemetry;
-type 0x0200 media frames with a key picture about every 15 pictures.
+type media pictures with a key picture about every 15 pictures.
 Confirmed on another model: `UPDATEIOSTATUSINFO`; `DEVINFOCHANGEUPLOAD` with `WLM`.
 
 Unconfirmed: the contents of the `DISPATHERPROXYMSG` tunnel; the fields marked

@@ -12,18 +12,26 @@ import (
 //	offset  size  value
 //	0       1     0x08        constant
 //	1..2    2     uint16 BE   frame type (FrameType)
-//	3..5    3     0x00        reserved
-//	6..7    2     uint16 BE   length of the payload that follows
+//	3..4    2     0x00        reserved
+//	5..7    3     uint24 BE   length of the payload that follows
 //	8       1     0x52 ('R')  constant
 //	9..11   3     0x00        reserved
 //	12..    N     payload     exactly N bytes; JSON for types 0x0000 and 0x1e16
-//	                          (telemetry), binary for 0x1602, a framed H.264
-//	                          picture for 0x0200 on the AD Plus 2.0's media
-//	                          channel; a trailing '\n' is optional
+//	                          (telemetry), binary for 0x1602, a framed picture
+//	                          for a media type on the media channel; a trailing
+//	                          '\n' is optional
 const HeaderLen = 12
 
-// MaxPayload is the largest payload a frame can carry: the length field is a uint16.
+// MaxPayload is the largest payload AppendFrame accepts, keeping command and
+// acknowledgement frames small. A frame read from a device may be larger: the
+// header's length field is 24 bits.
 const MaxPayload = 0xffff
+
+// MaxReadPayload is the largest payload ParseFrame and FrameReader accept from a
+// device: a 2592x1920 H.265 key picture is well under it. A frame whose header
+// declares a longer payload is rejected with ErrFrameTooLarge before any payload
+// is allocated or read.
+const MaxReadPayload = 8 << 20
 
 const (
 	markerByte = 0x08
@@ -47,8 +55,9 @@ const (
 	// DecodeBinaryPosition, with bytes 1..2 set to 0x16 0x02.
 	FrameTypeBinary FrameType = 0x1602
 
-	// FrameTypeMedia is one framed H.264 picture on an AD Plus 2.0's media
-	// connection, with bytes 1..2 set to 0x02 0x00. Read it with MediaReader.
+	// FrameTypeMedia is one framed picture on a media connection: 0x0200 plus the
+	// 0-based camera index in its low byte (0x0200 for camera 1, 0x0201 for camera
+	// 2, up to 0x021f). Read it with MediaReader.
 	FrameTypeMedia FrameType = 0x0200
 )
 
@@ -74,8 +83,12 @@ var (
 	// ErrHeader means the two constant bytes are not where a frame has them.
 	ErrHeader = errors.New("n9m: not an n9m frame header")
 
-	// ErrPayloadTooLarge means a payload does not fit the uint16 length field.
+	// ErrPayloadTooLarge means a payload is larger than MaxPayload.
 	ErrPayloadTooLarge = errors.New("n9m: payload larger than 65535 bytes")
+
+	// ErrFrameTooLarge means a frame header declares a payload larger than
+	// MaxReadPayload.
+	ErrFrameTooLarge = errors.New("n9m: frame payload larger than MaxReadPayload")
 )
 
 // AppendFrame builds a JSON frame (type 0x0000), appending payload, with its header,
@@ -103,7 +116,10 @@ func ParseFrame(buf []byte) (payload []byte, n int, err error) {
 	if buf[0] != markerByte || buf[8] != typeByte {
 		return nil, 0, ErrHeader
 	}
-	length := int(binary.BigEndian.Uint16(buf[6:8]))
+	length := int(buf[5])<<16 | int(buf[6])<<8 | int(buf[7])
+	if length > MaxReadPayload {
+		return nil, 0, fmt.Errorf("%w: length %d", ErrFrameTooLarge, length)
+	}
 	total := HeaderLen + length
 	if len(buf) < total {
 		return nil, 0, ErrShortFrame
@@ -144,7 +160,10 @@ func (fr *FrameReader) Next() ([]byte, error) {
 	if fr.header[0] != markerByte || fr.header[8] != typeByte {
 		return nil, ErrHeader
 	}
-	length := int(binary.BigEndian.Uint16(fr.header[6:8]))
+	length := int(fr.header[5])<<16 | int(fr.header[6])<<8 | int(fr.header[7])
+	if length > MaxReadPayload {
+		return nil, fmt.Errorf("%w: length %d", ErrFrameTooLarge, length)
+	}
 	if cap(fr.buf) < length {
 		fr.buf = make([]byte, length)
 	}
