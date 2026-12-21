@@ -284,11 +284,13 @@ Every command goes in the same frame.
 {"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK","PARAMETER":{"CHANNEL":1,"STARTTIME":"20260912093000","ENDTIME":"20260912093100","IPANDPORT":"host:21720","STREAMNAME":"7_00E4006A50_1_Ab3Xy9","STREAMTYPE":1,"VIDEOTYPE":2,"PBST":0},"SESSION":"<32 hex>"}
 ```
 
-How `CHANNEL` is encoded for playback is **not pinned down**: the one real sample carried
-`CHANNEL:13`, which is neither a plain number nor the live bitmask. This library sends a
-plain number and says so.
+How `CHANNEL` is encoded for playback is **not pinned down**: an AD Plus 2.0 played camera 1
+back with `CHANNEL:1`, which fits a plain number and the live bitmask alike, and one other
+sample carried `CHANNEL:13`, which fits neither. This library sends the plain camera number.
 
-**Stopping a playback session.** `PALYBACKCMD` is the firmware's own spelling:
+**Stopping a playback session.** `PALYBACKCMD` is the firmware's own spelling. `CHANNEL`
+is the same plain camera number; the device answers `ERRORCODE:40` `NO TASK` when playback has already
+ended:
 
 ```json
 {"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK","PARAMETER":{"CHANNEL":1,"PALYBACKCMD":0,"PT":4,"STREAMNAME":"7_..."},"SESSION":"<session>"}
@@ -305,15 +307,21 @@ is what ends it.
 
 `CHANNEL:2147483647` is a confirmed sentinel for every channel. The only combination that
 returns real data is `RFSTORAGE:0` with `STREAMTYPE:1`; `RFSTORAGE:1` always answers
-`ERRORCODE:6`, and `RFSTORAGE:0` with `STREAMTYPE:0` succeeds with a count of zero. The
-`TIMEZONEOFFSET:780` in the working sample is unexplained — it is not the device's offset
-in minutes.
+`ERRORCODE:6`, and `RFSTORAGE:0` with `STREAMTYPE:0` succeeds with a count of zero.
+`TIMEZONEOFFSET` is the device clock's offset from UTC in minutes east, `180` for a
+recorder set to UTC+3. Both `SERIAL` and `TIMEZONEOFFSET` are required: without them the
+device answers `ERRORCODE:42`. The answer is `RESPONSE.CALENDER`, a list of
+`yyyymmdd` + flags strings.
 
 **The file list**, which is how the exact segment boundaries are found:
 
 ```json
-{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"<session>","PARAMETER":{"SERIAL":2,"STARTTIME":"...","ENDTIME":"...","CHANNEL":1,"STREAMTYPE":1,"FILETYPE":65535,"RFSTORAGE":0}}
+{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"<session>","PARAMETER":{"SERIAL":8,"STARTTIME":"20261221000000","ENDTIME":"20261221235959","CHANNEL":31,"STREAMTYPE":1,"FILETYPE":65535,"RFSTORAGE":0}}
 ```
+
+The answer is parallel arrays in `RESPONSE`: `RECORD` of `"start-end"` device-local
+times, `RECORDCHANNEL` (0-based), `RECORDID`, `RECORDSIZE`, `FILETYPE`, `LOCK`, `AT`,
+`STAMPID`, `STREAMTYPE`, beside `LASTRECORD`, `SENDFILECOUNT`, `SENDTIME` and `SERIAL`.
 
 It is not optional. `REQUESTREMOTEPLAYBACK` works **only on the exact boundaries of a real
 recording segment**; an arbitrary window around an event's time failed every time with
