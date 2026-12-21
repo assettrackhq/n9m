@@ -107,6 +107,13 @@ func framedMediaFrameCamera(t *testing.T, camera byte, payload []byte) []byte {
 	return frame
 }
 
+func framedPlaybackMediaFrameCamera(t *testing.T, camera byte, payload []byte) []byte {
+	t.Helper()
+	frame := framedMediaFrame(t, payload)
+	frame[1], frame[2] = 0x04, camera
+	return frame
+}
+
 func mediaFrame(t *testing.T, au []byte, key bool, metadata []byte) []byte {
 	t.Helper()
 	return framedMediaFrame(t, mediaPayload(mediaTag(key), len(au), metadata, au))
@@ -381,5 +388,45 @@ func TestMediaReaderCameraThirtyTwo(t *testing.T) {
 	}
 	if pic.Channel != 32 || !pic.Key {
 		t.Errorf("picture channel %d key %v, want channel 32 key true", pic.Channel, pic.Key)
+	}
+}
+
+func TestMediaReaderPlaybackFrameTypes(t *testing.T) {
+	units := syntheticAccessUnits(t)
+	metadata := make([]byte, mediaMetadataLen)
+	var stream []byte
+	stream = append(stream, framedPlaybackMediaFrameCamera(t, 0, mediaPayload(mediaTagFor(0, '2'), len(units[0].annexB), metadata, units[0].annexB))...)
+	stream = append(stream, framedPlaybackMediaFrameCamera(t, 1, mediaPayload(mediaTagFor(1, '3'), len(units[1].annexB), metadata, units[1].annexB))...)
+	stream = append(stream, framedPlaybackMediaFrameCamera(t, 31, mediaPayload(mediaTagFor(31, '2'), len(units[2].annexB), metadata, units[2].annexB))...)
+	stream = append(stream, framedMediaFrameCamera(t, 2, mediaPayload(mediaTagFor(2, '3'), len(units[3].annexB), metadata, units[3].annexB))...)
+
+	mr := n9m.NewMediaReader(bytes.NewReader(stream))
+	want := []struct {
+		channel int
+		key     bool
+		annex   []byte
+	}{
+		{1, true, units[0].annexB},
+		{2, false, units[1].annexB},
+		{32, true, units[2].annexB},
+		{3, false, units[3].annexB},
+	}
+	for i, w := range want {
+		pic, err := mr.Next()
+		if err != nil {
+			t.Fatalf("picture %d: %v", i, err)
+		}
+		if pic.Channel != w.channel || pic.Key != w.key || !bytes.Equal(pic.AnnexB, w.annex) {
+			t.Errorf("picture %d: channel %d key %v, want channel %d key %v", i, pic.Channel, pic.Key, w.channel, w.key)
+		}
+	}
+	if _, err := mr.Next(); !errors.Is(err, io.EOF) {
+		t.Errorf("error %v, want EOF", err)
+	}
+	if got := mr.Skipped(); got != 0 {
+		t.Errorf("skipped %d frames, want 0", got)
+	}
+	if got := n9m.FrameTypePlaybackMedia.String(); got != "playback media" {
+		t.Errorf("playback type name %q, want playback media", got)
 	}
 }

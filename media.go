@@ -54,15 +54,17 @@ var (
 //     that follows them, and Key is set when that picture carries an IDR. At a clean
 //     end of input the final buffered NAL unit is delivered before io.EOF.
 //   - Framed mode: a sequence of ordinary 12-byte N9M frames with a media type, one
-//     per picture. The media frame type is 0x0200 plus the 0-based camera index in
-//     its low byte (0x0200 for camera 1, 0x0201 for camera 2, up to 0x021f). Each
-//     payload starts with a 4-byte tag: byte 0 is the 0-based camera index (0..31),
-//     followed by '2' 'd' 'c' for a key picture, '3' 'd' 'c' for any other, or
-//     '4' 'd' 'c' for a fixed-size non-picture frame that is skipped. Bytes 4..6 are
-//     a 24-bit little-endian length N; the last N bytes of the payload are the
-//     picture's Annex-B. The bytes between are device metadata (overlay boxes, a
-//     text block) and are skipped. Byte 7 and the rest of the sub-header vary and
-//     are unknown.
+//     per picture. Live media frames are 0x0200 plus the 0-based camera index in
+//     their low byte (0x0200 for camera 1, 0x0201 for camera 2, up to 0x021f);
+//     playback media frames are 0x0400..0x041f with the same low-byte camera
+//     numbering, assumed by analogy with live because playback captures so far
+//     showed only the first camera. Each payload starts with a 4-byte tag: byte 0 is
+//     the 0-based camera index (0..31), followed by '2' 'd' 'c' for a key picture,
+//     '3' 'd' 'c' for any other, or '4' 'd' 'c' for a fixed-size non-picture frame
+//     that is skipped. Bytes 4..6 are a 24-bit little-endian length N; the last N
+//     bytes of the payload are the picture's Annex-B. The bytes between are device
+//     metadata (overlay boxes, a text block) and are skipped. Byte 7 and the rest of
+//     the sub-header vary and are unknown.
 //
 // A framed payload length is a 24-bit field, so a framed payload can be larger than
 // 65535 bytes. In raw mode the splitter's DefaultLimit applies to one NAL unit.
@@ -169,7 +171,8 @@ func (mr *MediaReader) nextFramed() (MediaPicture, error) {
 }
 
 func isMediaFrameType(t FrameType) bool {
-	return t >= FrameTypeMedia && t <= FrameTypeMedia+maxCameraIndex
+	return (t >= FrameTypeMedia && t <= FrameTypeMedia+maxCameraIndex) ||
+		(t >= FrameTypePlaybackMedia && t <= FrameTypePlaybackMedia+maxCameraIndex)
 }
 
 const maxCameraIndex = 31

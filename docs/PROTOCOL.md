@@ -90,7 +90,7 @@ Two things a decoder has to survive:
 - The same header is used for the **first** frame of a media connection, the handshake.
   On the earlier capture everything after it on that connection is raw video with no
   headers at all; an AD Plus 2.0 keeps sending 12-byte headers with type `0x02 0x00`
-  around each picture (see "The media channel").
+  around each picture (0x0200 live or 0x0400 playback; see "The media channel").
 
 ## The envelope
 
@@ -355,11 +355,14 @@ no RTP and no SSRC — the `SSRC`, `CSRC` and `PT` fields on the control channel
 bookkeeping, not packet headers.
 
 **Framed media pictures.** A recorder sends a sequence of ordinary 12-byte N9M frames,
-one per picture. The frame type is `0x0200` plus the 0-based camera index in its low byte
-(`0x0200` for camera 1, `0x0201` for camera 2, up to `0x021f`). Byte 0 is `0x08`, bytes
-1..2 the type, bytes 5..7 the payload length as a big-endian uint24, and byte 8 `0x52`.
-Confirmed from live captures of both cameras; payloads over 65535 bytes occur on the main
-stream.
+one per picture. Live media frames are `0x0200` plus the 0-based camera index in their low
+byte (`0x0200` for camera 1, `0x0201` for camera 2, up to `0x021f`). Playback media frames
+are `0x0400` plus the 0-based camera index in their low byte (`0x0400` for camera 1, up to
+`0x041f`); the low-byte camera numbering is assumed by analogy with live, because playback
+captures so far showed only the first camera. Byte 0 is `0x08`, bytes 1..2 the type, bytes
+5..7 the payload length as a big-endian uint24, and byte 8 `0x52`. Confirmed from live
+captures of both cameras and a 19 MB playback capture of 1121 frames all `0x0400`;
+payloads over 65535 bytes occur on the main stream.
 
 Each media payload starts with a 4-byte tag, then a 24-bit little-endian length:
 
@@ -384,7 +387,8 @@ What that means for an implementation:
 - Read boundaries have nothing to do with NAL, picture or frame boundaries, so a server
   needs its own splitter and frame reader. In raw mode the next start code or a clean
   end of stream completes the last unit. `n9m.MediaReader` peeks the first bytes
-  and reads either form, returning `MediaPicture{Key, Channel, AnnexB}` per picture,
+  and reads either form, returning `MediaPicture{Key, Channel, AnnexB}` per picture for
+  both live (`0x0200`..`0x021f`) and playback (`0x0400`..`0x041f`) framed types,
   skipping non-picture media frames; `n9m/annexb` is the splitter and presentation
   clock behind its raw mode.
 - **There are no presentation timestamps** in either form. They have to be synthesized

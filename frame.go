@@ -55,10 +55,16 @@ const (
 	// DecodeBinaryPosition, with bytes 1..2 set to 0x16 0x02.
 	FrameTypeBinary FrameType = 0x1602
 
-	// FrameTypeMedia is one framed picture on a media connection: 0x0200 plus the
-	// 0-based camera index in its low byte (0x0200 for camera 1, 0x0201 for camera
-	// 2, up to 0x021f). Read it with MediaReader.
+	// FrameTypeMedia is one framed live picture on a media connection: 0x0200 plus
+	// the 0-based camera index in its low byte (0x0200 for camera 1, 0x0201 for
+	// camera 2, up to 0x021f). Read it with MediaReader.
 	FrameTypeMedia FrameType = 0x0200
+
+	// FrameTypePlaybackMedia is one framed playback picture on a media connection:
+	// 0x0400 plus the 0-based camera index in its low byte (0x0400 for camera 1, up
+	// to 0x041f). The camera numbering is assumed by analogy with live; captures so
+	// far showed only the first camera. Read it with MediaReader.
+	FrameTypePlaybackMedia FrameType = 0x0400
 )
 
 func (t FrameType) String() string {
@@ -71,6 +77,8 @@ func (t FrameType) String() string {
 		return "binary"
 	case FrameTypeMedia:
 		return "media"
+	case FrameTypePlaybackMedia:
+		return "playback media"
 	}
 	return fmt.Sprintf("FrameType(0x%04x)", uint16(t))
 }
