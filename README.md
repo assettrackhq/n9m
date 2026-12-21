@@ -132,7 +132,7 @@ The library parses bytes; it does not own the socket, so these belong to the cod
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/media-dark.svg">
-    <img alt="The media channel: the device dials the port itself, the first frame carries a JSON handshake behind the same 12-byte header, then H.264 pictures either raw Annex-B or in framed type 0x0200 messages, and the presentation clock has to be synthesized from a picture count and the frame rate" src="docs/img/media-light.svg">
+    <img alt="The media channel: the device dials the port itself, the first frame carries a JSON handshake behind the same 12-byte header, then H.264 pictures either raw Annex-B or in framed type 0x0200 (live) or 0x0400 (playback) messages, and the presentation clock has to be synthesized from a picture count and the frame rate" src="docs/img/media-light.svg">
   </picture>
 </p>
 
@@ -150,6 +150,12 @@ the picture's Annex-B, and the bytes between are device metadata and are skipped
 and the rest of the sub-header vary and are unknown. Key frames arrived about every 15
 pictures inside one connection; the one-keyframe-per-session observation holds only for
 the earlier model.
+
+The frame type is `0x0200` plus the camera index for live video and `0x0400` plus the
+camera index for playback video (`0x0400` for camera 1, up to `0x041f`); playback's
+low-byte camera numbering is assumed by analogy with live, since playback captures so
+far showed only the first camera. The payload tags and 24-bit length are the same in
+both.
 
 `n9m.NewMediaReader` peeks the first bytes, reads either form, and returns each picture
 as `MediaPicture{Key, Channel, AnnexB}`, skipping and counting non-picture frames in
