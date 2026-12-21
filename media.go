@@ -14,7 +14,7 @@ import (
 // whether it is a key frame, and which camera it came from.
 type MediaPicture struct {
 	// Key reports whether the picture can start a decode. In framed mode it comes
-	// from the picture tag; in raw mode from a key NAL unit in the picture.
+	// from the picture tag; in raw mode from an IDR NAL unit in the picture.
 	Key bool
 
 	// Channel is the 1-based camera number from the framed picture tag. It is zero
@@ -51,9 +51,8 @@ var (
 //   - Raw mode: an Annex-B elementary stream straight after the handshake, as the
 //     earlier model sends it. NAL units are split with annexb.Splitter and grouped
 //     into pictures: parameter sets and other non-picture units go with the picture
-//     that follows them, and Key is set when that picture carries a key NAL unit
-//     (H.264 IDR or H.265 IRAP). At a clean end of input the final buffered NAL
-//     unit is delivered before io.EOF.
+//     that follows them, and Key is set when that picture carries an IDR. At a clean
+//     end of input the final buffered NAL unit is delivered before io.EOF.
 //   - Framed mode: a sequence of ordinary 12-byte N9M frames with a media type, one
 //     per picture. The media frame type is 0x0200 plus the 0-based camera index in
 //     its low byte (0x0200 for camera 1, 0x0201 for camera 2, up to 0x021f). Each
@@ -76,7 +75,6 @@ type MediaReader struct {
 	chunk    [4096]byte
 	raw      []byte
 	rawKey   bool
-	rawCodec rawCodec
 	readErr  error
 
 	skipped int
@@ -88,14 +86,6 @@ const (
 	mediaModeUnknown mediaMode = iota
 	mediaModeFramed
 	mediaModeRaw
-)
-
-type rawCodec uint8
-
-const (
-	rawCodecUnknown rawCodec = iota
-	rawCodecH264
-	rawCodecH265
 )
 
 // NewMediaReader wraps r and reads either form of the media channel from it. The
@@ -219,68 +209,21 @@ func parseMediaPayload(payload []byte) (MediaPicture, bool, error) {
 }
 
 func (mr *MediaReader) addRawUnit(unit []byte) (MediaPicture, bool) {
-	off, ok := annexbHeaderOffset(unit)
+	typ, ok := annexb.Type(unit)
 	if !ok {
 		return MediaPicture{}, false
 	}
-	if mr.rawCodec == rawCodecUnknown {
-		mr.rawCodec = detectRawCodec(unit, off)
-	}
-	var typ uint8
-	var key, picture bool
-	switch mr.rawCodec {
-	case rawCodecH265:
-		typ = (unit[off] >> 1) & 0x3f
-		key = annexb.IsKeyframe(typ)
-		picture = annexb.IsPictureH265(typ)
-	default:
-		typ, ok = annexb.Type(unit)
-		if !ok {
-			return MediaPicture{}, false
-		}
-		key = annexb.IsKeyframe(typ)
-		picture = annexb.IsPicture(typ)
-	}
 	mr.raw = append(mr.raw, unit...)
-	if key {
+	if annexb.IsKeyframe(typ) {
 		mr.rawKey = true
 	}
-	if !picture {
+	if !annexb.IsPicture(typ) {
 		return MediaPicture{}, false
 	}
 	pic := MediaPicture{Key: mr.rawKey, AnnexB: mr.raw}
 	mr.raw = mr.raw[:0]
 	mr.rawKey = false
 	return pic, true
-}
-
-func annexbHeaderOffset(unit []byte) (int, bool) {
-	switch {
-	case len(unit) > 4 && unit[0] == 0 && unit[1] == 0 && unit[2] == 0 && unit[3] == 1:
-		return 4, true
-	case len(unit) > 3 && unit[0] == 0 && unit[1] == 0 && unit[2] == 1:
-		return 3, true
-	}
-	return 0, false
-}
-
-// detectRawCodec settles the codec of a raw stream from its parameter sets. H.264
-// SPS is checked first; H.265 is only accepted for a base-layer VPS, SPS or PPS
-// with a second header byte of 0x01, so H.264 slices that share those header bytes
-// are not mistaken for H.265.
-func detectRawCodec(unit []byte, off int) rawCodec {
-	if off >= len(unit) {
-		return rawCodecUnknown
-	}
-	b := unit[off]
-	if b&0x80 == 0 && b&0x1f == annexb.TypeSPS {
-		return rawCodecH264
-	}
-	t := (b >> 1) & 0x3f
-	if (t == 32 || t == 33 || t == 34) && off+1 < len(unit) && unit[off+1] == 0x01 {
-		return rawCodecH265
-	}
-	return rawCodecUnknown
 }
 
 func (mr *MediaReader) nextRaw() (MediaPicture, error) {

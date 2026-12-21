@@ -153,7 +153,7 @@ the earlier model.
 
 `n9m.NewMediaReader` peeks the first bytes, reads either form, and returns each picture
 as `MediaPicture{Key, Channel, AnnexB}`, skipping and counting non-picture frames in
-framed mode. Raw mode also recognises H.265 IRAP key units (NAL types 16..21).
+framed mode.
 
 ## Commands
 

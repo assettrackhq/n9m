@@ -377,9 +377,8 @@ What that means for an implementation:
   needs its own splitter and frame reader. In raw mode the next start code or a clean
   end of stream completes the last unit. `n9m.MediaReader` peeks the first bytes
   and reads either form, returning `MediaPicture{Key, Channel, AnnexB}` per picture,
-  skipping non-picture media frames; raw mode also recognises H.265 IRAP key units
-  (NAL types 16..21) and `n9m/annexb` is the splitter and presentation clock behind
-  its raw mode.
+  skipping non-picture media frames; `n9m/annexb` is the splitter and presentation
+  clock behind its raw mode.
 - **There are no presentation timestamps** in either form. They have to be synthesized
   from a count of pictures (NAL types 1 and 5) and the frame rate from `CONFIGMODEL`.
   Without that, a playback stream arriving faster than real time destroys the timeline.

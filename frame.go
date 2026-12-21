@@ -27,6 +27,12 @@ const HeaderLen = 12
 // header's length field is 24 bits.
 const MaxPayload = 0xffff
 
+// MaxReadPayload is the largest payload ParseFrame and FrameReader accept from a
+// device: a 2592x1920 H.265 key picture is well under it. A frame whose header
+// declares a longer payload is rejected with ErrFrameTooLarge before any payload
+// is allocated or read.
+const MaxReadPayload = 8 << 20
+
 const (
 	markerByte = 0x08
 	typeByte   = 0x52
@@ -79,6 +85,10 @@ var (
 
 	// ErrPayloadTooLarge means a payload is larger than MaxPayload.
 	ErrPayloadTooLarge = errors.New("n9m: payload larger than 65535 bytes")
+
+	// ErrFrameTooLarge means a frame header declares a payload larger than
+	// MaxReadPayload.
+	ErrFrameTooLarge = errors.New("n9m: frame payload larger than MaxReadPayload")
 )
 
 // AppendFrame builds a JSON frame (type 0x0000), appending payload, with its header,
@@ -107,6 +117,9 @@ func ParseFrame(buf []byte) (payload []byte, n int, err error) {
 		return nil, 0, ErrHeader
 	}
 	length := int(buf[5])<<16 | int(buf[6])<<8 | int(buf[7])
+	if length > MaxReadPayload {
+		return nil, 0, fmt.Errorf("%w: length %d", ErrFrameTooLarge, length)
+	}
 	total := HeaderLen + length
 	if len(buf) < total {
 		return nil, 0, ErrShortFrame
@@ -148,6 +161,9 @@ func (fr *FrameReader) Next() ([]byte, error) {
 		return nil, ErrHeader
 	}
 	length := int(fr.header[5])<<16 | int(fr.header[6])<<8 | int(fr.header[7])
+	if length > MaxReadPayload {
+		return nil, fmt.Errorf("%w: length %d", ErrFrameTooLarge, length)
+	}
 	if cap(fr.buf) < length {
 		fr.buf = make([]byte, length)
 	}

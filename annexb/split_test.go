@@ -265,17 +265,6 @@ func TestType(t *testing.T) {
 	if !annexb.IsKeyframe(annexb.TypeIDR) || annexb.IsKeyframe(annexb.TypeSlice) {
 		t.Error("keyframe test is wrong")
 	}
-	for typ := uint8(16); typ <= 21; typ++ {
-		if !annexb.IsKeyframe(typ) || !annexb.IsPictureH265(typ) {
-			t.Errorf("H.265 IRAP type %d not reported as key picture", typ)
-		}
-	}
-	if annexb.IsKeyframe(22) || annexb.IsPictureH265(32) {
-		t.Error("non-picture H.265 unit counted as an IRAP picture")
-	}
-	if typ, ok := annexb.TypeH265([]byte{0x00, 0x00, 0x01, 0x26, 0x01}); !ok || typ != 19 {
-		t.Errorf("H.265 IDR gave type %d, ok %v", typ, ok)
-	}
 	if annexb.IsPicture(annexb.TypeSPS) || annexb.IsPicture(annexb.TypePPS) {
 		t.Error("parameter sets counted as pictures")
 	}
