@@ -52,6 +52,18 @@ type stormCommand struct {
 	Parameter any    `json:"PARAMETER"`
 }
 
+// A StreamType is the STREAMTYPE of a live request: the sub stream or the main
+// one. Zero is the sub stream, so a request built without a stream choice keeps
+// the old behaviour.
+type StreamType int
+
+// The stream types observed in captures: 0 is the lower-resolution sub stream,
+// 1 the main stream.
+const (
+	StreamSub  StreamType = 0
+	StreamMain StreamType = 1
+)
+
 // A LiveRequest asks the device to open a live stream back to the server.
 type LiveRequest struct {
 	Session string
@@ -69,6 +81,13 @@ type LiveRequest struct {
 
 	// StreamName must be a StreamLive name; build it with StreamName.
 	StreamName string
+
+	// Stream chooses the sub or main stream, sent as STREAMTYPE. The zero value is
+	// StreamSub.
+	Stream StreamType
+
+	// Main is a shorthand for Stream: StreamMain and wins when true.
+	Main bool
 }
 
 // RequestLive builds a live view request.
@@ -91,6 +110,10 @@ func RequestLive(req LiveRequest) ([]byte, error) {
 	if req.Audio {
 		audio = channel
 	}
+	stream := req.Stream
+	if req.Main {
+		stream = StreamMain
+	}
 	return mustJSON(command{
 		Module:    ModuleMediaStream,
 		Operation: OpRequestAliveVideo,
@@ -105,7 +128,7 @@ func RequestLive(req LiveRequest) ([]byte, error) {
 			Channel:    channel,
 			IPAndPort:  req.IPAndPort,
 			StreamName: req.StreamName,
-			StreamType: 0,
+			StreamType: int(stream),
 		},
 		Session: req.Session,
 	}), nil

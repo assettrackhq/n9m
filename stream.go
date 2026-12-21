@@ -44,7 +44,8 @@ func StreamName(kind StreamKind, dsno string, channel int, suffix string) string
 // stream name, which is how the connection is matched to the command that asked for
 // it. The name is at most MaxStreamNameLen characters of visible ASCII, or it is an
 // error. Answer it with AckCreateStream; what the device sends afterwards is read with
-// MediaReader: raw H.264 Annex-B on the earlier model, or 12-byte type 0x0200 frames
+// MediaReader: raw Annex-B on the earlier model, or 12-byte frames whose media type
+// carries the camera index, with a 4dc/further tag byte on the payload.
 // on an AD Plus 2.0.
 func ParseCreateStream(m *Message) (streamName string, err error) {
 	if m.Kind() != KindCreateStream {
