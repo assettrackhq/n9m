@@ -85,9 +85,6 @@ type LiveRequest struct {
 	// Stream chooses the sub or main stream, sent as STREAMTYPE. The zero value is
 	// StreamSub.
 	Stream StreamType
-
-	// Main is a shorthand for Stream: StreamMain and wins when true.
-	Main bool
 }
 
 // RequestLive builds a live view request.
@@ -110,10 +107,6 @@ func RequestLive(req LiveRequest) ([]byte, error) {
 	if req.Audio {
 		audio = channel
 	}
-	stream := req.Stream
-	if req.Main {
-		stream = StreamMain
-	}
 	return mustJSON(command{
 		Module:    ModuleMediaStream,
 		Operation: OpRequestAliveVideo,
@@ -128,7 +121,7 @@ func RequestLive(req LiveRequest) ([]byte, error) {
 			Channel:    channel,
 			IPAndPort:  req.IPAndPort,
 			StreamName: req.StreamName,
-			StreamType: int(stream),
+			StreamType: int(req.Stream),
 		},
 		Session: req.Session,
 	}), nil

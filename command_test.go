@@ -98,7 +98,6 @@ func TestRequestLiveStreamChoice(t *testing.T) {
 		{"default sub", base, `"STREAMTYPE":0`},
 		{"sub", func() n9m.LiveRequest { r := base; r.Stream = n9m.StreamSub; return r }(), `"STREAMTYPE":0`},
 		{"main", func() n9m.LiveRequest { r := base; r.Stream = n9m.StreamMain; return r }(), `"STREAMTYPE":1`},
-		{"main shorthand", func() n9m.LiveRequest { r := base; r.Main = true; return r }(), `"STREAMTYPE":1`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
