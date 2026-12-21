@@ -65,6 +65,13 @@ const (
 	// taken. A stream left behind by a dropped connection keeps it taken until the
 	// device reboots.
 	ErrorTaskFull = 26
+
+	// ErrorNoTask comes back from CONTROLREMOTEPLAYBACK when the playback already
+	// ended, and means there is nothing left to stop.
+	ErrorNoTask = 40
+
+	// ErrorMissingField comes back from STORM when SERIAL or TIMEZONEOFFSET is absent.
+	ErrorMissingField = 42
 )
 
 // ErrNotJSON means a well-framed payload is not a JSON object. Devices send binary

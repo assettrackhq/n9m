@@ -131,8 +131,9 @@ func RequestLive(req LiveRequest) ([]byte, error) {
 type PlaybackRequest struct {
 	Session string
 
-	// Channel is sent as a plain number here, not as a bitmask. Unconfirmed: one
-	// captured request carried 13 for a single channel, which fits neither reading.
+	// Channel is sent as a plain number here, not as a bitmask. An AD Plus 2.0
+	// played camera 1 back with CHANNEL 1, which fits both readings; one captured
+	// request carried 13 for a single channel, which fits neither.
 	Channel int
 
 	// Start and End are device-local times; use FormatTime. The device ignores End and
@@ -187,7 +188,8 @@ func RequestPlayback(req PlaybackRequest) ([]byte, error) {
 // firmware's spelling.
 //
 // There is no counterpart for live view: the only way to stop a live stream is to
-// close the media connection.
+// close the media connection. The device answers ERRORCODE 40 NO TASK when the
+// playback has already ended.
 func StopPlayback(session string, channel int, streamName string) []byte {
 	return mustJSON(command{
 		Module:    ModuleMediaStream,
@@ -210,9 +212,10 @@ func StopPlayback(session string, channel int, streamName string) []byte {
 // GetCalendar asks which days hold recordings. Serial is an id of the caller's
 // choosing that comes back in the answer, and channel is a mask or AllChannels.
 //
-// timezoneOffset is sent as captured and its meaning is unconfirmed: the one working
-// capture carried 780 from a server nowhere near that offset, and the device answered
-// anyway.
+// The device refuses the command with ERRORCODE 42 when either SERIAL or
+// TIMEZONEOFFSET is absent. timezoneOffset is read as the device clock's offset
+// in minutes east of UTC: 180 from a recorder set to UTC+3 is answered. A capture
+// from another server carried 780, so how the device uses it is unconfirmed.
 //
 // The RFSTORAGE 0 with STREAMTYPE 1 below is the only combination that returns
 // anything: RFSTORAGE 1 answers ERRORCODE 6, and STREAMTYPE 0 answers with an empty
