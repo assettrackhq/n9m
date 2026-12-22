@@ -6,7 +6,7 @@
 
 N9M is what a Streamax mobile DVR speaks to its platform: JSON over TCP behind a fixed
 12-byte binary header. The name is the device's own — the recorder's menu calls it N9M,
-Wialon lists it under that name, and Traccar forks carry an `N9m` decoder. Streamax
+and Traccar forks carry an `N9m` decoder. Streamax
 publishes nothing: the download page offers an ActiveX installer, and the Ceiba OpenAPI
 is the platform's HTTP API, not the wire.
 
