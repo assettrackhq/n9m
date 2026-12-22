@@ -1,8 +1,7 @@
 # N9M — the Streamax MDVR protocol
 
 N9M is the native protocol of Streamax MDVRs: JSON over TCP behind a fixed 12-byte binary
-header. The name is the device's own — it is what the DVR's own menu calls it, and what
-Wialon lists it as.
+header. The name is the device's own — it is what the DVR's own menu calls it.
 
 Streamax publishes nothing. Its download page carries an ActiveX installer, and the Ceiba
 OpenAPI is the platform's HTTP API, not the wire. What follows was written from two open
@@ -39,7 +38,7 @@ two ports:
 | Format | JSON over TCP | binary JT/T 808 |
 | TLS | not used | often mandatory on factory firmware; without it the connection silently never comes up |
 | Identity | `DSNO`, the serial number, e.g. `00E4006A50` | terminal number, as in 808 |
-| Port | the server's choice: Wialon 21380, Navixy 47637, the reference implementation 21083 | the reference implementation 6556 with TLS |
+| Port | the server's choice: Navixy 47637, the reference implementation 21083 | the reference implementation 6556 with TLS |
 
 A third port is the N9M media channel. The device dials it itself, at the address the
 server put in the command.
